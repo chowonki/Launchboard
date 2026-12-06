@@ -24,6 +24,9 @@ struct LaunchboardMain {
             }
         }
 
+        // 예전 Launchboard의 설정·배치를 처음 한 번 가져옴 (설정 객체가 만들어지기 전에)
+        LegacyMigration.migrateIfNeeded()
+
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             let delegate = AppDelegate()

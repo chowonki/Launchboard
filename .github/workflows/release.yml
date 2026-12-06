@@ -1,4 +1,4 @@
-# Launchboard 릴리스 빌드
+# Appspad 릴리스 빌드 (Xcode 프로젝트·스킴 이름은 Launchboard 그대로)
 # - v로 시작하는 태그를 푸시하면 실행됩니다 (예: git tag v1.0.5 && git push origin v1.0.5)
 # - Actions 탭 → Release → Run workflow 로 수동 실행도 가능합니다
 # - main 푸시·PR에서는 실행되지 않습니다 (macOS 러너 사용량 절약)
@@ -85,7 +85,7 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
             MARKETING_VERSION="${{ steps.ver.outputs.version }}" \
             build | tee build-log.txt | grep -E "error:|warning: .*Launchboard|BUILD" || true
-          test -d build/Build/Products/Release/Launchboard.app || { echo "::error::빌드 실패 (build-log 아티팩트 확인)"; exit 1; }
+          test -d build/Build/Products/Release/Appspad.app || { echo "::error::빌드 실패 (build-log 아티팩트 확인)"; exit 1; }
 
       - name: 빌드 로그 보관 (실패 시)
         if: failure()
@@ -97,43 +97,43 @@ jobs:
 
       - name: 서명 확인 및 ZIP 만들기
         run: |
-          APP=build/Build/Products/Release/Launchboard.app
+          APP=build/Build/Products/Release/Appspad.app
           codesign --verify --deep --strict --verbose=2 "$APP"
-          echo "아키텍처: $(lipo -archs "$APP/Contents/MacOS/Launchboard")"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" Launchboard.zip
+          echo "아키텍처: $(lipo -archs "$APP/Contents/MacOS/Appspad")"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Appspad.zip
 
           # 배포 ZIP을 다시 풀어 서명 유효성 재검사
-          mkdir -p verify && ditto -x -k Launchboard.zip verify
-          codesign --verify --deep --strict verify/Launchboard.app
-          shasum -a 256 Launchboard.zip | tee Launchboard.zip.sha256
+          mkdir -p verify && ditto -x -k Appspad.zip verify
+          codesign --verify --deep --strict verify/Appspad.app
+          shasum -a 256 Appspad.zip | tee Appspad.zip.sha256
 
       - name: DMG·PKG 만들기
         env:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          APP=build/Build/Products/Release/Launchboard.app
+          APP=build/Build/Products/Release/Appspad.app
 
           # DMG: 앱과 응용 프로그램 폴더 바로가기를 담은 디스크 이미지
           mkdir -p dmg-root
-          ditto "$APP" dmg-root/Launchboard.app
+          ditto "$APP" dmg-root/Appspad.app
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Launchboard" -srcfolder dmg-root -ov -format UDZO Launchboard.dmg
+          hdiutil create -volname "Appspad" -srcfolder dmg-root -ov -format UDZO Appspad.dmg
 
           # PKG: /Applications에 설치. 다른 위치에 있는 같은 앱을 찾아 덮어쓰지 않도록 재배치 끔
           mkdir -p pkg-root/Applications
-          ditto "$APP" pkg-root/Applications/Launchboard.app
+          ditto "$APP" pkg-root/Applications/Appspad.app
           pkgbuild --analyze --root pkg-root component.plist
           plutil -replace 0.BundleIsRelocatable -bool NO component.plist
           pkgbuild --root pkg-root --component-plist component.plist \
-            --identifier local.launchboard.pkg --version "$VERSION" --install-location / Launchboard.pkg
+            --identifier local.appspad.pkg --version "$VERSION" --install-location / Appspad.pkg
 
           # 검증: DMG를 마운트해 서명 확인, PKG 안에 실행 파일이 들어 있는지 확인
           MNT=$(mktemp -d)
-          hdiutil attach Launchboard.dmg -nobrowse -readonly -mountpoint "$MNT" >/dev/null
-          codesign --verify --deep --strict "$MNT/Launchboard.app"
+          hdiutil attach Appspad.dmg -nobrowse -readonly -mountpoint "$MNT" >/dev/null
+          codesign --verify --deep --strict "$MNT/Appspad.app"
           hdiutil detach "$MNT" >/dev/null
-          pkgutil --payload-files Launchboard.pkg | grep -q "^./Applications/Launchboard.app/Contents/MacOS/Launchboard$"
-          shasum -a 256 Launchboard.dmg Launchboard.pkg
+          pkgutil --payload-files Appspad.pkg | grep -q "^./Applications/Appspad.app/Contents/MacOS/Appspad$"
+          shasum -a 256 Appspad.dmg Appspad.pkg
 
       - name: GitHub Release 게시
         env:
@@ -142,16 +142,16 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           NOTES=RELEASE_NOTES.md
-          [ -f "$NOTES" ] || { echo "Launchboard $VERSION" > notes.md; NOTES=notes.md; }
+          [ -f "$NOTES" ] || { echo "Appspad $VERSION" > notes.md; NOTES=notes.md; }
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "기존 릴리스 $TAG 에 파일 덮어쓰기"
-            gh release upload "$TAG" Launchboard.zip Launchboard.zip.sha256 Launchboard.dmg Launchboard.pkg --clobber
+            gh release upload "$TAG" Appspad.zip Appspad.zip.sha256 Appspad.dmg Appspad.pkg --clobber
           else
             DRAFT=""
             [ "${{ inputs.draft }}" = "true" ] && DRAFT="--draft"
-            gh release create "$TAG" Launchboard.zip Launchboard.zip.sha256 Launchboard.dmg Launchboard.pkg \
-              --title "Launchboard $VERSION" \
+            gh release create "$TAG" Appspad.zip Appspad.zip.sha256 Appspad.dmg Appspad.pkg \
+              --title "Appspad $VERSION" \
               --notes-file "$NOTES" \
               --target "$GITHUB_SHA" $DRAFT
           fi

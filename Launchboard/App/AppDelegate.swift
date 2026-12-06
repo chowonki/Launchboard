@@ -10,12 +10,16 @@ import Carbon.HIToolbox
 // MARK: - 창 / 앱
 
 extension NSAlert {
-    /// Launchboard 창이 메뉴 막대 위 레벨에 있어도 경고창이 그 아래로 숨지 않게 띄움
+    /// Launchboard 창이 메뉴 막대 위 레벨에 있어도 경고창이 그 아래로 숨지 않게 띄움.
+    /// runModal은 경고창 레벨을 모달 패널 레벨로 되돌리므로, 경고창이 떠 있는 동안
+    /// Launchboard 창을 그보다 낮은 레벨로 잠시 내렸다가 다시 올림
     @MainActor
     func runModalAboveLauncher() -> NSApplication.ModalResponse {
-        if let launcher = AppDelegate.shared?.window, launcher.isVisible, launcher.level > window.level {
-            window.level = NSWindow.Level(rawValue: launcher.level.rawValue + 1)
-        }
+        guard let launcher = AppDelegate.shared?.window, launcher.isVisible,
+              launcher.level >= .modalPanel else { return runModal() }
+        let saved = launcher.level
+        launcher.level = .floating
+        defer { if launcher.isVisible { launcher.level = saved } }
         return runModal()
     }
 }
@@ -107,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill",
-                                     accessibilityDescription: "Launchboard")
+                                     accessibilityDescription: "Appspad")
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -119,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.refresh()
         menu.removeAllItems()
 
-        let open = NSMenuItem(title: "Launchboard 열기  (\(settings.hotKey.display))", action: #selector(openFromMenu), keyEquivalent: "")
+        let open = NSMenuItem(title: "Appspad 열기  (\(settings.hotKey.display))", action: #selector(openFromMenu), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
         menu.addItem(.separator())
@@ -146,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(dock)
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Launchboard 종료",
+        menu.addItem(NSMenuItem(title: "Appspad 종료",
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -171,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView(settings: AppSettings.shared))
             let w = NSWindow(contentViewController: host)
-            w.title = "Launchboard 설정"
+            w.title = "Appspad 설정"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
@@ -423,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mode.target = self
         appMenu.addItem(mode)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Launchboard 종료",
+        appMenu.addItem(withTitle: "Appspad 종료",
                         action: #selector(NSApplication.terminate(_:)),
                         keyEquivalent: "q")
         appItem.submenu = appMenu

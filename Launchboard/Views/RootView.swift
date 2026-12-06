@@ -223,7 +223,7 @@ struct BackgroundMenu: View {
         Divider()
         Button("설정…") { AppDelegate.shared?.openSettings() }
         Divider()
-        Button("Launchboard 종료") { NSApp.terminate(nil) }
+        Button("Appspad 종료") { NSApp.terminate(nil) }
     }
 }
 
