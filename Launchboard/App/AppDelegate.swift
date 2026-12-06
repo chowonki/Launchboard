@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "square.grid.3x3.fill",
-                                     accessibilityDescription: "Appspad")
+                                     accessibilityDescription: "AppsPad")
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.refresh()
         menu.removeAllItems()
 
-        let open = NSMenuItem(title: "Appspad 열기  (\(settings.hotKey.display))", action: #selector(openFromMenu), keyEquivalent: "")
+        let open = NSMenuItem(title: "AppsPad 열기  (\(settings.hotKey.display))", action: #selector(openFromMenu), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
         menu.addItem(.separator())
@@ -150,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(dock)
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Appspad 종료",
+        menu.addItem(NSMenuItem(title: "AppsPad 종료",
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView(settings: AppSettings.shared))
             let w = NSWindow(contentViewController: host)
-            w.title = "Appspad 설정"
+            w.title = "AppsPad 설정"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
@@ -427,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mode.target = self
         appMenu.addItem(mode)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Appspad 종료",
+        appMenu.addItem(withTitle: "AppsPad 종료",
                         action: #selector(NSApplication.terminate(_:)),
                         keyEquivalent: "q")
         appItem.submenu = appMenu

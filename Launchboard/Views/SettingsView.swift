@@ -46,9 +46,9 @@ struct SettingsView: View {
             }
 
             Section("Dock") {
-                Toggle("Appspad를 열 때 Dock 자동 숨기기", isOn: $settings.hideDockWhenOpen)
+                Toggle("AppsPad를 열 때 Dock 자동 숨기기", isOn: $settings.hideDockWhenOpen)
                     .disabled(settings.popupMode)
-                Text("열려 있는 동안 Dock과 메뉴 막대가 가려져 Appspad가 화면 전체를 써요. 전체 화면 모드에만 적용돼요.")
+                Text("열려 있는 동안 Dock과 메뉴 막대가 가려져 AppsPad가 화면 전체를 써요. 전체 화면 모드에만 적용돼요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -59,7 +59,7 @@ struct SettingsView: View {
             }
 
             Section("단축키") {
-                LabeledContent("Appspad 열기/닫기") {
+                LabeledContent("AppsPad 열기/닫기") {
                     HStack(spacing: 8) {
                         Button {
                             if settings.isRecordingHotKey {

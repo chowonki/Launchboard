@@ -160,21 +160,30 @@ struct MainContent: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 6) {
+        let compact = store.metrics.compact
+        return HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.6))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.75))
             TextField("검색", text: $store.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: 16))
                 .foregroundStyle(.white)
                 .focused($searchFocused)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .frame(width: 240)
-        .background(Color.white.opacity(0.14), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.18)))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .frame(width: compact ? 300 : 360)
+        // 캡슐이 또렷하게 보이도록: 유리 재질 + 밝은 테두리 + 위쪽 하이라이트 + 그림자
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(Color.white.opacity(0.10), in: Capsule())
+        .overlay(
+            Capsule().strokeBorder(
+                LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.15)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.25), radius: 10, y: 4)
     }
 }
 
@@ -223,7 +232,7 @@ struct BackgroundMenu: View {
         Divider()
         Button("설정…") { AppDelegate.shared?.openSettings() }
         Divider()
-        Button("Appspad 종료") { NSApp.terminate(nil) }
+        Button("AppsPad 종료") { NSApp.terminate(nil) }
     }
 }
 

@@ -112,7 +112,7 @@ struct GridItemView: View {
             Button("Finder에서 보기") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
-            Button("Appspad에서 숨기기") { store.hideFromList(path) }
+            Button("AppsPad에서 숨기기") { store.hideFromList(path) }
             Divider()
             Button("새 폴더 만들기") { store.createFolder(with: path) }
             if !store.folders.isEmpty {

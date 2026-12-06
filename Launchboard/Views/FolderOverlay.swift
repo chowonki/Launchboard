@@ -114,7 +114,7 @@ struct FolderAppView: View {
             Button("Finder에서 보기") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
-            Button("Appspad에서 숨기기") { store.hideFromList(path) }
+            Button("AppsPad에서 숨기기") { store.hideFromList(path) }
             Divider()
             if store.isDeletable(path) {
                 Button("휴지통으로 이동") { store.requestDelete(path) }

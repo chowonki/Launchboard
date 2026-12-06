@@ -1,10 +1,10 @@
-# Appspad (Xcode 프로젝트: Launchboard)
+# AppsPad (Xcode 프로젝트: Launchboard)
 
 macOS 26(Tahoe)에서 사라진 Launchpad를 최대한 비슷하게 다시 만든 앱이에요.
 요구 사항: Xcode 16 이상(macOS 26에서는 Xcode 26), 배포 대상 macOS 14+
 
 ## 바로 설치하기
-[Releases](../../releases)에서 최신 `Appspad.dmg`(또는 `.pkg`, `.zip`)를 내려받아 /Applications에 넣으세요. 서명이 없는 앱이라 처음엔 `xattr -dr com.apple.quarantine /Applications/Appspad.app`을 한 번 실행해야 해요.
+[Releases](../../releases)에서 최신 `AppsPad.dmg`(또는 `.pkg`, `.zip`)를 내려받아 /Applications에 넣으세요. 서명이 없는 앱이라 처음엔 `xattr -dr com.apple.quarantine /Applications/AppsPad.app`을 한 번 실행해야 해요.
 
 ## 실행하기 (Xcode)
 1. `Launchboard.xcodeproj`를 더블클릭해서 엽니다.
@@ -17,15 +17,15 @@ macOS 26(Tahoe)에서 사라진 Launchpad를 최대한 비슷하게 다시 만�
 - 터미널에서 `bash build.sh` → Release로 빌드해서 /Applications에 복사하고 실행해요.
 - 또는 Xcode에서 Product → Archive → Distribute App → Custom → Copy App.
 
-설치 후 응용 프로그램 폴더의 Appspad를 **Dock으로 끌어다 놓아** 고정하세요.
+설치 후 응용 프로그램 폴더의 AppsPad를 **Dock으로 끌어다 놓아** 고정하세요.
 
 ## 설정 창 (⌘, 또는 메뉴 막대 ▦ → 설정…, 빈 곳 우클릭 → 설정…)
-- **Appspad를 열 때 Dock 자동 숨기기** (기본 켜짐): 열려 있는 동안 Dock과 메뉴 막대를 숨기고 화면 전체를 사용해요. 끄면 Dock과 메뉴 막대가 보이고 그만큼 피해서 배치돼요.
+- **AppsPad를 열 때 Dock 자동 숨기기** (기본 켜짐): 열려 있는 동안 Dock과 메뉴 막대를 숨기고 화면 전체를 사용해요. 끄면 Dock과 메뉴 막대가 보이고 그만큼 피해서 배치돼요.
 - **로그인 시 자동 실행**: 켜 두면 로그인할 때 화면을 띄우지 않고 백그라운드에서 조용히 대기해요. 앱을 /Applications에 넣은 뒤 켜는 걸 권장해요.
 - **Dock 실행 표시등 숨기기** (기본 꺼짐): 예전 Launchpad처럼 Dock 아이콘 아래에 실행 중 점이 나오지 않고 ⌘Tab 목록에도 보이지 않아요. Dock에 고정한 아이콘을 누르면 열리고, 한 번 더 누르면 닫혀요.
 - **단축키**: 버튼을 누르고 원하는 조합을 누르면 바로 바뀌어요. 다른 앱이 쓰는 조합이면 알려 줘요.
 - **데스크톱 화면에서만 단축키 사용** (기본 켜짐): Finder(데스크톱)가 맨 앞일 때만 단축키가 동작해요. 다른 앱에서는 같은 키 조합이 그 앱으로 전달돼요.
-- Appspad는 닫아도 종료되지 않고 백그라운드에 남아 있어서 다시 열 때 바로 떠요. 완전히 끄려면 메뉴 막대 아이콘 → 종료.
+- AppsPad는 닫아도 종료되지 않고 백그라운드에 남아 있어서 다시 열 때 바로 떠요. 완전히 끄려면 메뉴 막대 아이콘 → 종료.
 
 ## 폴더 구성
 ```

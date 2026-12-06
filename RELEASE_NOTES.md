@@ -1,5 +1,10 @@
 macOS 26(Tahoe)에서 사라진 Launchpad를 다시 만든 앱입니다.
 
+## 1.0.8 변경 사항
+- 앱 이름 표기를 **AppsPad**로 바꿨습니다(앱 파일 `AppsPad.app`). 번들 ID `local.appspad`는 같아서 1.0.7의 설정과 배치를 그대로 씁니다.
+  - 1.0.7을 설치했다면 `Appspad.app`을 지운 뒤 새로 설치하세요. Launchboard에서 바로 올라오는 경우는 1.0.7 안내를 따르면 됩니다.
+- 검색창을 더 크게 키우고, 유리 재질·밝은 테두리·그림자로 캡슐 모양이 잘 보이게 다듬었습니다.
+
 ## 1.0.7 변경 사항
 - 앱 이름을 **Appspad**로 바꿨습니다. 앱 파일은 `Appspad.app`, 번들 ID는 `local.appspad`이며, 처음 실행할 때 예전 Launchboard의 설정과 배치를 자동으로 가져옵니다.
   - 예전 `Launchboard.app`은 따로 지워 주세요. 둘 다 실행하면 같은 단축키를 두고 겹칩니다.
@@ -39,16 +44,16 @@ macOS 26(Tahoe)에서 사라진 Launchpad를 다시 만든 앱입니다.
 
 ## 설치
 1. 아래 파일 중 하나를 내려받습니다.
-   - **Appspad.dmg**: 열어서 `Appspad.app`을 옆의 응용 프로그램 폴더로 끌어다 놓습니다.
-   - **Appspad.pkg**: 설치 프로그램이 응용 프로그램 폴더에 넣어 줍니다. 서명이 없어 더블클릭으로는 열리지 않을 수 있으니, 그때는 Finder에서 파일을 우클릭해 **열기**를 고르세요.
-   - **Appspad.zip**: 압축을 풉니다.
-2. (DMG·ZIP) `Appspad.app`을 **응용 프로그램(/Applications)** 폴더로 옮깁니다.
+   - **AppsPad.dmg**: 열어서 `AppsPad.app`을 옆의 응용 프로그램 폴더로 끌어다 놓습니다.
+   - **AppsPad.pkg**: 설치 프로그램이 응용 프로그램 폴더에 넣어 줍니다. 서명이 없어 더블클릭으로는 열리지 않을 수 있으니, 그때는 Finder에서 파일을 우클릭해 **열기**를 고르세요.
+   - **AppsPad.zip**: 압축을 풉니다.
+2. (DMG·ZIP) `AppsPad.app`을 **응용 프로그램(/Applications)** 폴더로 옮깁니다.
 3. Developer ID 서명·공증이 없어 처음 실행이 차단될 수 있습니다. 다운로드 출처를 확인한 뒤 터미널에서 실행하세요:
    ```bash
-   xattr -dr com.apple.quarantine /Applications/Appspad.app
+   xattr -dr com.apple.quarantine /Applications/AppsPad.app
    ```
    또는 시스템 설정 → 개인정보 보호 및 보안 → 하단의 **그래도 열기**를 누르세요.
-4. 응용 프로그램 폴더의 Appspad를 Dock으로 끌어다 놓아 고정합니다.
+4. 응용 프로그램 폴더의 AppsPad를 Dock으로 끌어다 놓아 고정합니다.
 
 ## 주요 기능
 - 7×5 격자, 페이지 넘김(트랙패드 스와이프, 마우스 드래그, 휠, ←/→), 페이지 점
