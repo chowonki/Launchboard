@@ -58,6 +58,17 @@ final class AppSettings: ObservableObject {
     }
     static let popupBlurRange: ClosedRange<Double> = 0...60
 
+    /// 전체 화면 모드에서 뒤 화면의 블러 반경 (0 = 블러 없음)
+    @Published var fullScreenBlurRadius: Double {
+        didSet {
+            guard fullScreenBlurRadius != oldValue else { return }
+            UserDefaults.standard.set(fullScreenBlurRadius, forKey: "fullScreenBlurRadius")
+        }
+    }
+
+    /// 지금 고른 표시 방식에 쓰이는 블러 반경
+    var blurRadius: Double { popupMode ? popupBlurRadius : fullScreenBlurRadius }
+
     /// Launchboard 열기/닫기 전역 단축키
     @Published private(set) var hotKey: Shortcut
     /// 설정 창에서 새 단축키를 입력받는 중인지
@@ -86,9 +97,14 @@ final class AppSettings: ObservableObject {
         hideDockIndicator = UserDefaults.standard.object(forKey: "hideDockIndicator") as? Bool ?? false
         hideDockWhenOpen = UserDefaults.standard.object(forKey: "hideDockWhenOpen") as? Bool ?? true
         popupMode = UserDefaults.standard.bool(forKey: "popupMode")
-        let savedBlur = UserDefaults.standard.object(forKey: "popupBlurRadius") == nil
-            ? 30 : UserDefaults.standard.double(forKey: "popupBlurRadius")
-        popupBlurRadius = min(max(savedBlur, Self.popupBlurRange.lowerBound), Self.popupBlurRange.upperBound)
+        // 저장값이 없으면 기본값 (전체 화면은 예전의 진한 블러에 가깝게 최대치)
+        func savedBlur(_ key: String, default value: Double) -> Double {
+            let saved = UserDefaults.standard.object(forKey: key) == nil
+                ? value : UserDefaults.standard.double(forKey: key)
+            return min(max(saved, Self.popupBlurRange.lowerBound), Self.popupBlurRange.upperBound)
+        }
+        popupBlurRadius = savedBlur("popupBlurRadius", default: 30)
+        fullScreenBlurRadius = savedBlur("fullScreenBlurRadius", default: 60)
 
         // Migrate former defaults once; preserve other custom shortcuts.
         let migrationKey = "hotKey.controlShiftAMigrated"

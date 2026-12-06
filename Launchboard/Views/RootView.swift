@@ -78,6 +78,9 @@ struct RootView: View {
                         panel.fill(Color.black.opacity(0.12))
                     }
                     panel.strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                } else if WindowBlur.isAvailable {
+                    // 블러는 창 자체에 걸려 있고(강도는 설정의 슬라이더), 여기서는 어둡게만 덮음
+                    Color.black.opacity(0.42)
                 } else {
                     BlurBackground()
                     Color.black.opacity(0.18)

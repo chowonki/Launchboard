@@ -274,8 +274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let coverMenuBar = !store.metrics.compact && AppSettings.shared.hideDockWhenOpen
         window.level = coverMenuBar ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : .floating
         bringToFront()
-        // 팝업은 설정한 강도로 창 뒤를 흐리게 하고, 전체 화면은 자체 블러 뷰를 쓰므로 끔
-        WindowBlur.set(radius: store.metrics.compact ? AppSettings.shared.popupBlurRadius : 0, for: window)
+        // 설정한 강도로 창 뒤를 흐리게 함 (팝업과 전체 화면은 값을 따로 가짐)
+        WindowBlur.set(radius: store.metrics.compact ? AppSettings.shared.popupBlurRadius
+                                                     : AppSettings.shared.fullScreenBlurRadius, for: window)
         NSApp.presentationOptions = AppSettings.shared.presentationOptions
         // 첫 실행 직후 등 활성화 요청이 무시된 경우를 대비해 잠시 뒤 다시 확인
         for delay in [0.15, 0.4, 0.8] {

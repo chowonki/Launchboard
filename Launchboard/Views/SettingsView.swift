@@ -23,9 +23,10 @@ struct SettingsView: View {
                     Text("팝업").tag(true)
                 }
                 .pickerStyle(.segmented)
-                if settings.popupMode && WindowBlur.isAvailable {
+                if WindowBlur.isAvailable {
                     LabeledContent("배경 블러 강도") {
-                        Slider(value: $settings.popupBlurRadius, in: AppSettings.popupBlurRange) {
+                        Slider(value: settings.popupMode ? $settings.popupBlurRadius : $settings.fullScreenBlurRadius,
+                               in: AppSettings.popupBlurRange) {
                             EmptyView()
                         } minimumValueLabel: {
                             Text("약하게").font(.caption)
@@ -35,6 +36,9 @@ struct SettingsView: View {
                         .frame(width: 240)
                     }
                 }
+                Text("블러 강도는 전체 화면과 팝업이 따로 기억돼요. 지금 고른 모양의 값을 조절해요.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Text("팝업은 macOS Tahoe의 앱 보기처럼 화면 가운데 작은 패널로 열려요. 패널 바깥을 누르거나 Esc를 누르면 닫혀요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
