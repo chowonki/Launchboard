@@ -17,9 +17,33 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("표시 방식") {
+                Picker("열리는 모양", selection: $settings.popupMode) {
+                    Text("전체 화면").tag(false)
+                    Text("팝업").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if settings.popupMode && WindowBlur.isAvailable {
+                    LabeledContent("배경 블러 강도") {
+                        Slider(value: $settings.popupBlurRadius, in: AppSettings.popupBlurRange) {
+                            EmptyView()
+                        } minimumValueLabel: {
+                            Text("약하게").font(.caption)
+                        } maximumValueLabel: {
+                            Text("강하게").font(.caption)
+                        }
+                        .frame(width: 240)
+                    }
+                }
+                Text("팝업은 macOS Tahoe의 앱 보기처럼 화면 가운데 작은 패널로 열려요. 패널 바깥을 누르거나 Esc를 누르면 닫혀요.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Dock") {
                 Toggle("Launchboard를 열 때 Dock 자동 숨기기", isOn: $settings.hideDockWhenOpen)
-                Text("열려 있는 동안 Dock과 메뉴 막대가 숨겨져 Launchboard가 화면 전체를 써요. 마우스를 화면 끝으로 가져가면 다시 보여요.")
+                    .disabled(settings.popupMode)
+                Text("열려 있는 동안 Dock과 메뉴 막대가 가려져 Launchboard가 화면 전체를 써요. 전체 화면 모드에만 적용돼요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

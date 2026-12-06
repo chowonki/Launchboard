@@ -17,17 +17,19 @@ final class LauncherStore: ObservableObject {
         didSet {
             guard query != oldValue else { return }
             let wasEmpty = oldValue.trimmingCharacters(in: .whitespaces).isEmpty
-            updateSearchResults()
-            searchSelection = 0
-            scrollOffset = 0
-            if isSearching {
-                if wasEmpty { pageBeforeSearch = currentPage }
-                currentPage = 0
-            } else {
-                currentPage = min(pageBeforeSearch, pageCount - 1)
-            }
+            filterChanged(wasFiltering: !wasEmpty || selectedCategory != nil)
         }
     }
+    /// 카테고리별 보기에서 고른 카테고리 (nil = 전체, 원래 배치 그대로)
+    @Published var selectedCategory: AppCategory? {
+        didSet {
+            guard selectedCategory != oldValue else { return }
+            filterChanged(wasFiltering: oldValue != nil || isSearching)
+        }
+    }
+    /// 앱이 하나라도 있는 카테고리 (칩으로 표시)
+    @Published private(set) var availableCategories: [AppCategory] = []
+    private var categoryCache: [String: AppCategory] = [:]
     @Published var searchSelection = 0
     @Published var currentPage = 0
     @Published var scrollOffset: CGFloat = 0
@@ -65,12 +67,34 @@ final class LauncherStore: ObservableObject {
     }
 
     var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// 검색 중이거나 카테고리를 골라서, 원래 배치 대신 걸러낸 목록을 보여 주는 중인지
+    var isFiltering: Bool { isSearching || selectedCategory != nil }
+
+    /// 검색어·카테고리가 바뀌면 목록을 다시 만들고 첫 페이지로. 필터가 다 풀리면 보던 페이지로 복귀
+    private func filterChanged(wasFiltering: Bool) {
+        updateSearchResults()
+        searchSelection = 0
+        scrollOffset = 0
+        if isFiltering {
+            if !wasFiltering { pageBeforeSearch = currentPage }
+            currentPage = 0
+        } else {
+            currentPage = min(pageBeforeSearch, pageCount - 1)
+        }
+    }
+
+    func category(of path: String) -> AppCategory {
+        if let cached = categoryCache[path] { return cached }
+        let category = AppCategory.forApp(at: path)
+        categoryCache[path] = category
+        return category
+    }
     var wiggling: Bool { editing }
     /// 드래그 때문에 임시로 켜진 흔들림인지 (길게 눌러서 켠 경우 false)
     private var editingFromDrag = false
 
     var pageCount: Int {
-        let n = isSearching ? searchResults.count : layout.count
+        let n = isFiltering ? searchResults.count : layout.count
         return max(1, (n + metrics.perPage - 1) / metrics.perPage)
     }
 
@@ -90,6 +114,10 @@ final class LauncherStore: ObservableObject {
         apps = discovered.filter { !userHidden.contains($0.key) }
         iconCache.removeAll()
         reconcile()
+        categoryCache = categoryCache.filter { apps[$0.key] != nil }
+        let used = Set(apps.keys.map { category(of: $0) })
+        availableCategories = AppCategory.allCases.filter { used.contains($0) }
+        if let selected = selectedCategory, !used.contains(selected) { selectedCategory = nil }
         updateSearchResults()
         if currentPage > pageCount - 1 { currentPage = pageCount - 1 }
     }
@@ -427,9 +455,15 @@ final class LauncherStore: ObservableObject {
 
     private func updateSearchResults() {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { searchResults = []; return }
+        var pool = Array(apps.values)
+        if let selected = selectedCategory { pool = pool.filter { category(of: $0.path) == selected } }
+        guard !q.isEmpty else {
+            // 검색어 없이 카테고리만 고른 경우: 그 카테고리의 앱을 이름순으로
+            searchResults = selectedCategory == nil ? [] : pool.sorted(by: byName)
+            return
+        }
         let lowered = q.lowercased()
-        let matches = apps.values.filter { app in
+        let matches = pool.filter { app in
             app.name.localizedCaseInsensitiveContains(q) || choseongString(app.name).contains(q)
         }
         searchResults = matches.sorted { a, b in
@@ -519,13 +553,15 @@ final class LauncherStore: ObservableObject {
     func backgroundClicked() {
         if editing {
             withAnimation { editing = false }
-        } else {
+        } else if !metrics.compact {
+            // 팝업 모드에서는 패널 바깥을 눌러야 닫힘
             onDismiss?()
         }
     }
 
     func prepareForShow() {
         query = ""
+        selectedCategory = nil
         openFolderID = nil
         editing = false
         draggingID = nil
@@ -541,6 +577,7 @@ final class LauncherStore: ObservableObject {
         if openFolderID != nil { closeFolder(); return true }
         if editing { withAnimation { editing = false }; return true }
         if !query.isEmpty { query = ""; return true }
+        if selectedCategory != nil { selectedCategory = nil; return true }
         return false
     }
 
@@ -631,7 +668,7 @@ final class LauncherStore: ObservableObject {
         confirm.addButton(withTitle: "삭제")
         confirm.addButton(withTitle: "취소")
         confirm.buttons[0].hasDestructiveAction = true
-        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        guard confirm.runModalAboveLauncher() == .alertFirstButtonReturn else { return }
 
         let running = NSWorkspace.shared.runningApplications.filter {
             $0.bundleURL?.resolvingSymlinksInPath().path == path
@@ -644,7 +681,7 @@ final class LauncherStore: ObservableObject {
                 ask.informativeText = "앱을 종료한 뒤 삭제할까요?"
                 ask.addButton(withTitle: "종료 후 삭제")
                 ask.addButton(withTitle: "취소")
-                guard ask.runModal() == .alertFirstButtonReturn else { return }
+                guard ask.runModalAboveLauncher() == .alertFirstButtonReturn else { return }
                 running.forEach { $0.terminate() }
                 for _ in 0..<50 where running.contains(where: { !$0.isTerminated }) {
                     try? await Task.sleep(nanoseconds: 100_000_000)
@@ -704,7 +741,7 @@ final class LauncherStore: ObservableObject {
         alert.alertStyle = .warning
         alert.messageText = "‘\(name)’을(를) 삭제할 수 없습니다."
         alert.informativeText = reason
-        alert.runModal()
+        alert.runModalAboveLauncher()
     }
 
     func handleScroll(_ event: NSEvent) {

@@ -140,6 +140,9 @@ struct FolderIcon: View {
     let highlighted: Bool
 
     var body: some View {
+        // 앱 아이콘은 이미지 안에 여백이 있어 실제 그림이 칸의 약 82%만 차지함.
+        // 폴더 판도 같은 비율로 줄여야 옆 아이콘과 크기가 맞아 보임
+        let size = self.size * 0.82
         let mini = size * 0.22
         let gap = size * 0.06
         RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
@@ -157,6 +160,7 @@ struct FolderIcon: View {
                 }
                 .padding(size * 0.11)
             }
+            .frame(width: self.size, height: self.size)
     }
 
     @ViewBuilder

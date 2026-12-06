@@ -14,6 +14,7 @@ struct SearchGrid: View {
         let entries = store.visibleSearchEntries()
         ZStack(alignment: .topLeading) {
             if store.searchResults.isEmpty {
+                // 카테고리 칩은 앱이 있는 것만 나오므로, 비는 경우는 검색 결과가 없을 때뿐
                 Text("결과 없음")
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.6))
@@ -21,7 +22,7 @@ struct SearchGrid: View {
             }
             ForEach(entries) { entry in
                 SearchItemView(store: store, app: entry.app, iconSize: m.iconSize, width: m.cellW,
-                               selected: entry.index == store.searchSelection)
+                               selected: store.isSearching && entry.index == store.searchSelection)
                     .position(m.center(index: entry.index, currentPage: store.currentPage, offset: store.scrollOffset))
             }
         }

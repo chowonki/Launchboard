@@ -9,6 +9,17 @@ import Carbon.HIToolbox
 
 // MARK: - 창 / 앱
 
+extension NSAlert {
+    /// Launchboard 창이 메뉴 막대 위 레벨에 있어도 경고창이 그 아래로 숨지 않게 띄움
+    @MainActor
+    func runModalAboveLauncher() -> NSApplication.ModalResponse {
+        if let launcher = AppDelegate.shared?.window, launcher.isVisible, launcher.level > window.level {
+            window.level = NSWindow.Level(rawValue: launcher.level.rawValue + 1)
+        }
+        return runModal()
+    }
+}
+
 final class LauncherWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -225,8 +236,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         if let screen {
-            window.setFrame(screen.frame, display: false)
-            let m = metrics(for: screen)
+            let m: GridMetrics
+            if AppSettings.shared.popupMode {
+                // 팝업 모드: Dock·메뉴 막대를 피한 영역 가운데(살짝 위)에 패널을 띄움
+                let visible = screen.visibleFrame
+                let size = GridMetrics.popupSize(in: visible.size)
+                let margin = GridMetrics.popupShadowMargin
+                var origin = CGPoint(x: visible.midX - size.width / 2,
+                                     y: min(visible.maxY - size.height - 20,
+                                            visible.midY - size.height / 2 + visible.height * 0.04))
+                // 드래그로 옮겨 둔 위치가 이 화면 안이면 그 자리에 다시 띄움
+                if let saved = savedPopupOrigin(),
+                   visible.intersects(NSRect(origin: saved, size: size)) {
+                    origin.x = min(max(saved.x, visible.minX), visible.maxX - size.width)
+                    origin.y = min(max(saved.y, visible.minY), visible.maxY - size.height)
+                }
+                window.setFrame(NSRect(origin: origin, size: size)
+                                    .insetBy(dx: -margin, dy: -margin), display: false)
+                m = GridMetrics(size: size, compact: true)
+            } else {
+                window.setFrame(screen.frame, display: false)
+                m = metrics(for: screen)
+            }
             if store.metrics != m { store.metrics = m }
         }
         let alreadyShown = window.isVisible && store.shown
@@ -238,7 +269,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 previousApp = front
             }
         }
+        // Dock·메뉴 막대를 숨기는 전체 화면에서는 창을 메뉴 막대 위로 올려 덮음.
+        // (Dock 실행 표시등을 숨긴 상태에서는 시스템의 메뉴 막대 자동 숨김이 먹지 않아요)
+        let coverMenuBar = !store.metrics.compact && AppSettings.shared.hideDockWhenOpen
+        window.level = coverMenuBar ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : .floating
         bringToFront()
+        // 팝업은 설정한 강도로 창 뒤를 흐리게 하고, 전체 화면은 자체 블러 뷰를 쓰므로 끔
+        WindowBlur.set(radius: store.metrics.compact ? AppSettings.shared.popupBlurRadius : 0, for: window)
         NSApp.presentationOptions = AppSettings.shared.presentationOptions
         // 첫 실행 직후 등 활성화 요청이 무시된 경우를 대비해 잠시 뒤 다시 확인
         for delay in [0.15, 0.4, 0.8] {
@@ -251,6 +288,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !store.shown {
             withAnimation(.easeOut(duration: 0.22)) { store.shown = true }
         }
+    }
+
+    // MARK: 팝업 위치
+
+    private static let popupOriginKey = "popupOrigin"
+    private var popupMoved = false
+
+    /// 저장해 둔 팝업 패널(그림자 여백 제외)의 화면 좌표
+    private func savedPopupOrigin() -> CGPoint? {
+        guard let text = UserDefaults.standard.string(forKey: Self.popupOriginKey) else { return nil }
+        return NSPointFromString(text)
+    }
+
+    /// 팝업 패널의 빈 곳을 끌면 창을 옮김 (마우스를 뗄 때까지 시스템이 창을 따라 움직여 줌)
+    func dragPopupWindow() {
+        guard store.metrics.compact, let event = NSApp.currentEvent,
+              event.type == .leftMouseDragged, event.window === window else { return }
+        window.performDrag(with: event)
+        popupMoved = true
+    }
+
+    /// 드래그로 옮긴 적이 있으면 닫을 때 그 위치를 기억
+    private func savePopupOriginIfMoved() {
+        guard popupMoved, store.metrics.compact else { return }
+        popupMoved = false
+        let margin = GridMetrics.popupShadowMargin
+        let origin = CGPoint(x: window.frame.minX + margin, y: window.frame.minY + margin)
+        UserDefaults.standard.set(NSStringFromPoint(origin), forKey: Self.popupOriginKey)
     }
 
     /// 앱을 활성화하고 Launchboard 창을 키 창으로 만듦
@@ -267,6 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard window.isVisible, !hiding else { return }
         hiding = true
         lastHiddenAt = Date()
+        savePopupOriginIfMoved()
         // 메뉴 막대·Dock 숨김은 앱이 아직 활성 상태일 때 바로 풀어야 다음 앱에서 메뉴 막대가 정상 표시됨
         NSApp.presentationOptions = []
         withAnimation(.easeIn(duration: 0.18)) { store.shown = false }

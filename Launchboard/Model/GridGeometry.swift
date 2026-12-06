@@ -10,18 +10,43 @@ import SwiftUI
 struct GridMetrics: Equatable {
     var size: CGSize
     var insets: EdgeInsets
+    /// 팝업 모드: 화면 전체가 아니라 가운데 작은 패널 안에 배치
+    var compact: Bool
     let cols = Config.columns
     let rows = Config.rows
 
-    init(size: CGSize = CGSize(width: 1440, height: 900), insets: EdgeInsets = EdgeInsets()) {
+    init(size: CGSize = CGSize(width: 1440, height: 900), insets: EdgeInsets = EdgeInsets(),
+         compact: Bool = false) {
         self.size = size
         self.insets = insets
+        self.compact = compact
     }
+
+    /// 팝업 패널의 모서리 반경
+    static let popupCornerRadius: CGFloat = 26
+    /// 팝업 패널 둘레에 그림자를 그릴 여백 (창은 패널보다 이만큼 큼)
+    static let popupShadowMargin: CGFloat = 60
+
+    /// 화면의 사용 가능 영역에 맞춘 팝업 패널 크기
+    static func popupSize(in visible: CGSize) -> CGSize {
+        CGSize(width: min(920, visible.width - 80), height: min(680, visible.height - 80))
+    }
+
+    var searchY: CGFloat { compact ? 34 : insets.top + 46 }
+    /// 검색창 아래 카테고리 칩 줄 위치
+    var chipsY: CGFloat { compact ? 74 : insets.top + 90 }
+    var dotsY: CGFloat { compact ? size.height - 22 : size.height - insets.bottom - 34 }
 
     var perPage: Int { cols * rows }
 
     var gridRect: CGRect {
-        let top = insets.top + 100
+        if compact {
+            let top: CGFloat = 98, bottom: CGFloat = 40, side: CGFloat = 26
+            return CGRect(x: side, y: top,
+                          width: max(300, size.width - side * 2),
+                          height: max(250, size.height - top - bottom))
+        }
+        let top = insets.top + 116
         let bottom = insets.bottom + 70
         let side = max(insets.leading, insets.trailing) + max(50, size.width * 0.09)
         return CGRect(x: side, y: top,
@@ -62,15 +87,16 @@ struct FolderGeometry {
 
     init(count: Int, metrics m: GridMetrics) {
         cols = m.cols
-        cellW = m.cellW
+        // 팝업처럼 좁은 패널에서는 폴더가 패널 밖으로 나가지 않게 폭을 줄임
+        let w = min(m.cellW * CGFloat(m.cols) + FolderGeometry.pad * 2, m.size.width - 16)
+        cellW = (w - FolderGeometry.pad * 2) / CGFloat(m.cols)
         let rows = max(1, (count + m.cols - 1) / m.cols)
-        let available = m.size.height - m.insets.top - m.insets.bottom - 120
+        let available = m.size.height - m.insets.top - m.insets.bottom - (m.compact ? 40 : 120)
         cellH = max(60, min(m.cellH, (available - FolderGeometry.header - FolderGeometry.pad) / CGFloat(rows)))
         iconSize = min(m.iconSize, cellH * 0.64)
-        let w = m.cellW * CGFloat(m.cols) + FolderGeometry.pad * 2
         let h = FolderGeometry.header + cellH * CGFloat(rows) + FolderGeometry.pad
         rect = CGRect(x: (m.size.width - w) / 2,
-                      y: max(m.insets.top + 40, (m.size.height - h) / 2),
+                      y: max(m.compact ? 8 : m.insets.top + 40, (m.size.height - h) / 2),
                       width: w, height: h)
     }
 

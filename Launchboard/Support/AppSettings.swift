@@ -41,6 +41,23 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 팝업 모드: macOS Tahoe의 앱 보기처럼 화면 가운데 작은 패널로 열기
+    @Published var popupMode: Bool {
+        didSet {
+            guard popupMode != oldValue else { return }
+            UserDefaults.standard.set(popupMode, forKey: "popupMode")
+        }
+    }
+
+    /// 팝업 패널 뒤 화면의 블러 반경 (0 = 블러 없음)
+    @Published var popupBlurRadius: Double {
+        didSet {
+            guard popupBlurRadius != oldValue else { return }
+            UserDefaults.standard.set(popupBlurRadius, forKey: "popupBlurRadius")
+        }
+    }
+    static let popupBlurRange: ClosedRange<Double> = 0...60
+
     /// Launchboard 열기/닫기 전역 단축키
     @Published private(set) var hotKey: Shortcut
     /// 설정 창에서 새 단축키를 입력받는 중인지
@@ -68,6 +85,10 @@ final class AppSettings: ObservableObject {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         hideDockIndicator = UserDefaults.standard.object(forKey: "hideDockIndicator") as? Bool ?? false
         hideDockWhenOpen = UserDefaults.standard.object(forKey: "hideDockWhenOpen") as? Bool ?? true
+        popupMode = UserDefaults.standard.bool(forKey: "popupMode")
+        let savedBlur = UserDefaults.standard.object(forKey: "popupBlurRadius") == nil
+            ? 30 : UserDefaults.standard.double(forKey: "popupBlurRadius")
+        popupBlurRadius = min(max(savedBlur, Self.popupBlurRange.lowerBound), Self.popupBlurRange.upperBound)
 
         // Migrate former defaults once; preserve other custom shortcuts.
         let migrationKey = "hotKey.controlShiftAMigrated"
@@ -102,7 +123,7 @@ final class AppSettings: ObservableObject {
     /// Launchboard가 떠 있는 동안 적용할 화면 옵션
     /// (메뉴 막대 자동 숨김은 macOS 규칙상 Dock 자동 숨김과 함께만 쓸 수 있어요)
     var presentationOptions: NSApplication.PresentationOptions {
-        hideDockWhenOpen ? [.autoHideDock, .autoHideMenuBar] : []
+        hideDockWhenOpen && !popupMode ? [.autoHideDock, .autoHideMenuBar] : []
     }
 
     // MARK: 단축키

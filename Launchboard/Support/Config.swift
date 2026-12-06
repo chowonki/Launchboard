@@ -56,6 +56,47 @@ func categoryName(forAppAt path: String) -> String? {
     return categoryDisplayName(type)
 }
 
+// MARK: - 카테고리별 보기 (macOS Tahoe 앱 보기의 분류)
+
+enum AppCategory: String, CaseIterable, Identifiable {
+    case productivity, developer, utilities, social, entertainment, reference, creativity, navigation, other
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .productivity: return "생산성 및 금융"
+        case .developer: return "개발자 도구"
+        case .utilities: return "유틸리티"
+        case .social: return "소셜 미디어"
+        case .entertainment: return "엔터테인먼트"
+        case .reference: return "정보 및 도서"
+        case .creativity: return "창의력"
+        case .navigation: return "내비게이션"
+        case .other: return "기타"
+        }
+    }
+
+    /// 앱 번들의 LSApplicationCategoryType으로 분류. 값이 없거나 모르는 종류면 '기타'
+    static func forApp(at path: String) -> AppCategory {
+        guard let type = Bundle(path: path)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String
+        else { return .other }
+        let key = type.replacingOccurrences(of: "public.app-category.", with: "")
+        if key.hasSuffix("games") { return .entertainment }
+        switch key {
+        case "productivity", "business", "finance": return .productivity
+        case "developer-tools": return .developer
+        case "utilities": return .utilities
+        case "social-networking": return .social
+        case "entertainment", "music", "video", "sports": return .entertainment
+        case "news", "reference", "education", "books", "weather", "medical": return .reference
+        case "graphics-design", "photography": return .creativity
+        case "travel", "navigation": return .navigation
+        default: return .other
+        }
+    }
+}
+
 // MARK: - 한글 초성
 
 let choseongTable: [Character] = Array("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ")
