@@ -36,6 +36,7 @@ struct SettingsView: View {
                         .frame(width: 240)
                     }
                 }
+                LabeledContent("전체 화면 ↔ 팝업 전환", value: "⌃ ⌘ F")
                 Text("블러 강도는 전체 화면과 팝업이 따로 기억돼요. 지금 고른 모양의 값을 조절해요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

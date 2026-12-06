@@ -124,6 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(open)
         menu.addItem(.separator())
 
+        let mode = NSMenuItem(title: "팝업으로 보기", action: #selector(toggleDisplayMode), keyEquivalent: "f")
+        mode.keyEquivalentModifierMask = [.control, .command]
+        mode.target = self
+        mode.state = settings.popupMode ? .on : .off
+        menu.addItem(mode)
+
         let prefs = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
@@ -173,6 +179,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// 전체 화면 ↔ 팝업 전환. 열려 있으면 새 모양으로 바로 다시 띄움
+    @objc func toggleDisplayMode() {
+        savePopupOriginIfMoved()   // 팝업에서 옮겨 둔 위치는 전환 전에 기억
+        AppSettings.shared.popupMode.toggle()
+        if isOpen { show() }
     }
 
     @objc private func toggleLaunchAtLogin() {
@@ -404,6 +417,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let prefs = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         appMenu.addItem(prefs)
+        // ⌃⌘F: 전체 화면 ↔ 팝업 전환 (열려 있으면 바로 다시 배치)
+        let mode = NSMenuItem(title: "전체 화면 ↔ 팝업 전환", action: #selector(toggleDisplayMode), keyEquivalent: "f")
+        mode.keyEquivalentModifierMask = [.control, .command]
+        mode.target = self
+        appMenu.addItem(mode)
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Launchboard 종료",
                         action: #selector(NSApplication.terminate(_:)),
