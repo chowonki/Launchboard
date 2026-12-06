@@ -107,6 +107,34 @@ jobs:
           codesign --verify --deep --strict verify/Launchboard.app
           shasum -a 256 Launchboard.zip | tee Launchboard.zip.sha256
 
+      - name: DMG·PKG 만들기
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          APP=build/Build/Products/Release/Launchboard.app
+
+          # DMG: 앱과 응용 프로그램 폴더 바로가기를 담은 디스크 이미지
+          mkdir -p dmg-root
+          ditto "$APP" dmg-root/Launchboard.app
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "Launchboard" -srcfolder dmg-root -ov -format UDZO Launchboard.dmg
+
+          # PKG: /Applications에 설치. 다른 위치에 있는 같은 앱을 찾아 덮어쓰지 않도록 재배치 끔
+          mkdir -p pkg-root/Applications
+          ditto "$APP" pkg-root/Applications/Launchboard.app
+          pkgbuild --analyze --root pkg-root component.plist
+          plutil -replace 0.BundleIsRelocatable -bool NO component.plist
+          pkgbuild --root pkg-root --component-plist component.plist \
+            --identifier local.launchboard.pkg --version "$VERSION" --install-location / Launchboard.pkg
+
+          # 검증: DMG를 마운트해 서명 확인, PKG 안에 실행 파일이 들어 있는지 확인
+          MNT=$(mktemp -d)
+          hdiutil attach Launchboard.dmg -nobrowse -readonly -mountpoint "$MNT" >/dev/null
+          codesign --verify --deep --strict "$MNT/Launchboard.app"
+          hdiutil detach "$MNT" >/dev/null
+          pkgutil --payload-files Launchboard.pkg | grep -q "^./Applications/Launchboard.app/Contents/MacOS/Launchboard$"
+          shasum -a 256 Launchboard.dmg Launchboard.pkg
+
       - name: GitHub Release 게시
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,11 +146,11 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "기존 릴리스 $TAG 에 파일 덮어쓰기"
-            gh release upload "$TAG" Launchboard.zip Launchboard.zip.sha256 --clobber
+            gh release upload "$TAG" Launchboard.zip Launchboard.zip.sha256 Launchboard.dmg Launchboard.pkg --clobber
           else
             DRAFT=""
             [ "${{ inputs.draft }}" = "true" ] && DRAFT="--draft"
-            gh release create "$TAG" Launchboard.zip Launchboard.zip.sha256 \
+            gh release create "$TAG" Launchboard.zip Launchboard.zip.sha256 Launchboard.dmg Launchboard.pkg \
               --title "Launchboard $VERSION" \
               --notes-file "$NOTES" \
               --target "$GITHUB_SHA" $DRAFT

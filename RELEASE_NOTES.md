@@ -27,8 +27,11 @@ macOS 26(Tahoe)에서 사라진 Launchpad를 다시 만든 앱입니다.
 - iPhone 미러링으로 실행하는 iPhone 앱의 목록 표시 및 개별 실행은 아직 지원하지 않습니다.
 
 ## 설치
-1. 아래 **Launchboard.zip**을 내려받아 압축을 풉니다.
-2. `Launchboard.app`을 **응용 프로그램(/Applications)** 폴더로 옮깁니다.
+1. 아래 파일 중 하나를 내려받습니다.
+   - **Launchboard.dmg**: 열어서 `Launchboard.app`을 옆의 응용 프로그램 폴더로 끌어다 놓습니다.
+   - **Launchboard.pkg**: 설치 프로그램이 응용 프로그램 폴더에 넣어 줍니다. 서명이 없어 더블클릭으로는 열리지 않을 수 있으니, 그때는 Finder에서 파일을 우클릭해 **열기**를 고르세요.
+   - **Launchboard.zip**: 압축을 풉니다.
+2. (DMG·ZIP) `Launchboard.app`을 **응용 프로그램(/Applications)** 폴더로 옮깁니다.
 3. Developer ID 서명·공증이 없어 처음 실행이 차단될 수 있습니다. 다운로드 출처를 확인한 뒤 터미널에서 실행하세요:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Launchboard.app
