@@ -164,10 +164,12 @@ struct MainContent: View {
         return HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.75))
-            TextField("검색", text: $store.query)
+                .foregroundStyle(Color.white.opacity(0.9))
+            // 기본 안내 문구는 너무 흐려서 색을 직접 지정
+            TextField("", text: $store.query,
+                      prompt: Text("검색").foregroundStyle(Color.white.opacity(0.72)))
                 .textFieldStyle(.plain)
-                .font(.system(size: 16))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.white)
                 .focused($searchFocused)
         }
@@ -175,8 +177,9 @@ struct MainContent: View {
         .padding(.vertical, 10)
         .frame(width: compact ? 300 : 360)
         // 캡슐이 또렷하게 보이도록: 유리 재질 + 밝은 테두리 + 위쪽 하이라이트 + 그림자
+        // 뒤 화면이 밝아도 흰 글자가 잘 보이도록 어두운 바탕을 유리 재질 위에 깔아 줌
+        .background(Color.black.opacity(0.32), in: Capsule())
         .background(.ultraThinMaterial, in: Capsule())
-        .background(Color.white.opacity(0.10), in: Capsule())
         .overlay(
             Capsule().strokeBorder(
                 LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.15)],
@@ -211,7 +214,8 @@ struct CategoryChips: View {
             .foregroundStyle(Color.white.opacity(selected ? 1 : 0.8))
             .padding(.horizontal, fontSize * 0.85)
             .padding(.vertical, fontSize * 0.42)
-            .background(Color.white.opacity(selected ? 0.32 : 0.12), in: Capsule())
+            .background(Color.white.opacity(selected ? 0.30 : 0.08), in: Capsule())
+            .background(Color.black.opacity(selected ? 0.10 : 0.22), in: Capsule())
             .contentShape(Capsule())
             .onTapGesture {
                 withAnimation(.easeOut(duration: 0.15)) { action() }
