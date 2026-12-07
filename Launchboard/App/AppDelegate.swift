@@ -51,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastToggleAt = Date.distantPast
     /// Launchboard를 열기 전에 앞에 있던 앱. 닫을 때 그 앱으로 포커스를 돌려줌
     private var previousApp: NSRunningApplication?
+    /// 앱을 실행한 뒤 그 앱(또는 다른 앱)이 앞으로 나오기 전까지 true.
+    /// 실행이 보안 경고창(Gatekeeper 등)에 막히면 우리 앱이 활성 상태로 남는데,
+    /// 경고창을 닫을 때 다시 활성화되더라도 화면을 자동으로 열지 않기 위해 사용
+    private var awaitingLaunchedApp = false
 
     private var isOpen: Bool { window.isVisible && store.shown && !hiding }
 
@@ -76,7 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // An app launch transfers focus to the selected app. Do not reactivate
         // the app that was open before Launchboard after the closing animation.
-        store.onLaunch = { [weak self] in self?.hide(deactivate: false) }
+        store.onLaunch = { [weak self] in
+            self?.awaitingLaunchedApp = true
+            self?.hide(deactivate: false)
+        }
         store.onDismiss = { [weak self] in self?.hide() }
 
         installMonitors()
@@ -87,7 +94,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let bundleID = app?.bundleIdentifier
+            // 보안 경고창을 띄우는 시스템 에이전트처럼 Dock에 안 나오는 앱은 제외하고,
+            // 일반 앱이 앞으로 나왔을 때만 '실행 대기'를 끝냄
+            let isOther = app?.processIdentifier != NSRunningApplication.current.processIdentifier
+                && app?.activationPolicy == .regular
             MainActor.assumeIsolated {
+                // 다른 앱이 앞으로 나왔으면 실행 대기 상태는 끝
+                if isOther { AppDelegate.shared?.awaitingLaunchedApp = false }
                 AppSettings.shared.updateHotKeyRegistration(frontmostBundleID: bundleID)
             }
         }
@@ -250,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func show() {
         hiding = false
+        awaitingLaunchedApp = false
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         if let screen {
@@ -387,6 +401,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         if Date() < suppressAutoShowUntil { return }
+        if awaitingLaunchedApp {
+            // 실행한 앱이 보안 경고창 등에 막혔다가 그 창이 닫히며 다시 활성화된 경우:
+            // 화면을 다시 열지 않고, 열기 전에 쓰던 앱으로 포커스를 돌려줌.
+            // (같은 순간 Dock 클릭·단축키로 직접 연 경우는 그쪽을 따름)
+            awaitingLaunchedApp = false
+            let activatedAt = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self, !self.isOpen, NSApp.isActive,
+                      self.lastToggleAt < activatedAt.addingTimeInterval(-0.35),
+                      self.settingsWindow?.isVisible != true else { return }
+                if let prev = self.previousApp, !prev.isTerminated {
+                    prev.activate()
+                } else {
+                    NSApp.hide(nil)
+                }
+            }
+            return
+        }
         if settingsWindow?.isVisible == true { return }
         // 활성화만 되고 Dock 클릭(전환) 신호가 따로 오지 않는 경우(⌘Tab 등)를 위한 보조 처리.
         // 잠깐 기다렸다가 그 사이 전환이 없었고 닫혀 있을 때만 엶
