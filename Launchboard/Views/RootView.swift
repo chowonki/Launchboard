@@ -126,21 +126,13 @@ struct MainContent: View {
                 .contentShape(Rectangle())
                 .onTapGesture { store.backgroundClicked() }
                 .gesture(
-                    // 빈 곳을 마우스로 끌어서 페이지 넘기기
-                    // (팝업 모드에서는 패널 자체를 옮김)
-                    DragGesture(minimumDistance: m.compact ? 3 : 8)
+                    // 빈 곳을 마우스로 끌어서 페이지 넘기기(세로 스크롤 방식은 위아래 스크롤).
+                    // 팝업 창 옮기기는 검색창에서만 함
+                    DragGesture(minimumDistance: 8)
                         .onChanged { value in
-                            if m.compact {
-                                AppDelegate.shared?.dragPopupWindow(translation: value.translation)
-                            } else {
-                                store.mouseSwipeChanged(value.translation)
-                            }
+                            store.mouseSwipeChanged(value.translation)
                         }
                         .onEnded { value in
-                            guard !m.compact else {
-                                AppDelegate.shared?.endPopupDrag()
-                                return
-                            }
                             store.mouseSwipeEnded(value.translation,
                                                   predicted: value.predictedEndTranslation)
                         }
