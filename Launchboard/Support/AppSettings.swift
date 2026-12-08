@@ -49,6 +49,14 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 앱 목록 넘기는 방식: false = 페이지(좌우로 넘김), true = 세로 스크롤 (macOS 27 앱 보기처럼)
+    @Published var verticalScroll: Bool {
+        didSet {
+            guard verticalScroll != oldValue else { return }
+            UserDefaults.standard.set(verticalScroll, forKey: "verticalScroll")
+        }
+    }
+
     /// 팝업 패널 뒤 화면의 블러 반경 (0 = 블러 없음)
     @Published var popupBlurRadius: Double {
         didSet {
@@ -97,6 +105,7 @@ final class AppSettings: ObservableObject {
         hideDockIndicator = UserDefaults.standard.object(forKey: "hideDockIndicator") as? Bool ?? false
         hideDockWhenOpen = UserDefaults.standard.object(forKey: "hideDockWhenOpen") as? Bool ?? true
         popupMode = UserDefaults.standard.bool(forKey: "popupMode")
+        verticalScroll = UserDefaults.standard.bool(forKey: "verticalScroll")
         // 저장값이 없으면 기본값 (전체 화면은 예전의 진한 블러에 가깝게 최대치)
         func savedBlur(_ key: String, default value: Double) -> Double {
             let saved = UserDefaults.standard.object(forKey: key) == nil

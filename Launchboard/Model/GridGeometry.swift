@@ -15,12 +15,16 @@ struct GridMetrics: Equatable {
     let cols = Config.columns
     /// 팝업은 macOS 27 앱 보기처럼 한 화면에 4줄
     let rows: Int
+    /// 세로 스크롤 방식: 페이지 없이 모든 줄을 위아래로 이어 배치하고,
+    /// 스크롤 양(scrollOffset, 아래로 내릴수록 음수)만큼 위로 올려 그림
+    var vertical: Bool
 
     init(size: CGSize = CGSize(width: 1440, height: 900), insets: EdgeInsets = EdgeInsets(),
-         compact: Bool = false) {
+         compact: Bool = false, vertical: Bool = false) {
         self.size = size
         self.insets = insets
         self.compact = compact
+        self.vertical = vertical
         self.rows = compact ? 4 : Config.rows
     }
 
@@ -28,7 +32,9 @@ struct GridMetrics: Equatable {
     static let popupCornerRadius: CGFloat = 36
     /// 팝업이 나타날 때 시작 배율과 걸리는 시간 (macOS 27 앱 보기 녹화 실측: 약 1.12배에서 0.12초 동안 줄어듦)
     static let popupAppearScale: CGFloat = 1.12
-    static let popupAppearDuration: Double = 0.32
+    static let popupAppearDuration: Double = 0.2
+    static let popupAppearBounce: CGFloat = 0.3
+    static let popupAppearFadeDuration: Double = 0.08
     /// 팝업 패널 둘레에 그림자를 그릴 여백 (창은 패널보다 이만큼 큼)
     static let popupShadowMargin: CGFloat = 60
 
@@ -73,7 +79,27 @@ struct GridMetrics: Equatable {
         compact ? min(cellW * 0.66, cellH * 0.7, 74) : min(min(cellW * 0.66, cellH * 0.64), 128)
     }
 
+    /// 세로 스크롤에서 앱이 보이는 영역 (격자 맨 윗줄부터 패널 아래 가장자리까지; 이 밖은 잘라냄)
+    var scrollClip: CGRect {
+        let top = gridRect.minY - 6
+        let bottom = compact ? size.height - 10 : size.height - insets.bottom - 20
+        return CGRect(x: 0, y: top, width: size.width, height: bottom - top)
+    }
+
+    /// 세로 스크롤에서 줄 수가 count개일 때 내릴 수 있는 최대 양 (0 이상)
+    func maxScroll(count: Int) -> CGFloat {
+        let rowsTotal = (count + cols - 1) / cols
+        // 마지막 줄이 잘림 영역 아래 끝에 닿을 때까지
+        return max(0, gridRect.minY + CGFloat(rowsTotal) * cellH - scrollClip.maxY)
+    }
+
     func center(index: Int, currentPage: Int, offset: CGFloat) -> CGPoint {
+        if vertical {
+            let col = index % cols
+            let row = index / cols
+            return CGPoint(x: gridRect.minX + (CGFloat(col) + 0.5) * cellW,
+                           y: gridRect.minY + (CGFloat(row) + 0.5) * cellH + offset)
+        }
         let page = index / perPage
         let slot = index % perPage
         let col = slot % cols
@@ -83,7 +109,14 @@ struct GridMetrics: Equatable {
         return CGPoint(x: x, y: y)
     }
 
-    func slot(at p: CGPoint) -> Int? {
+    /// 페이지 방식: 현재 페이지 안의 칸 번호. 세로 스크롤: offset을 반영한 전체 칸 번호
+    func slot(at p: CGPoint, offset: CGFloat = 0) -> Int? {
+        if vertical {
+            guard scrollClip.contains(p), p.x >= gridRect.minX, p.x <= gridRect.maxX else { return nil }
+            let col = min(cols - 1, max(0, Int((p.x - gridRect.minX) / cellW)))
+            let row = max(0, Int((p.y - gridRect.minY - offset) / cellH))
+            return row * cols + col
+        }
         guard gridRect.contains(p) else { return nil }
         let col = min(cols - 1, max(0, Int((p.x - gridRect.minX) / cellW)))
         let row = min(rows - 1, max(0, Int((p.y - gridRect.minY) / cellH)))

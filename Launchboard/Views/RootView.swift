@@ -133,7 +133,7 @@ struct MainContent: View {
                             if m.compact {
                                 AppDelegate.shared?.dragPopupWindow(translation: value.translation)
                             } else {
-                                store.mouseSwipeChanged(value.translation.width)
+                                store.mouseSwipeChanged(value.translation)
                             }
                         }
                         .onEnded { value in
@@ -141,8 +141,8 @@ struct MainContent: View {
                                 AppDelegate.shared?.endPopupDrag()
                                 return
                             }
-                            store.mouseSwipeEnded(value.translation.width,
-                                                  predicted: value.predictedEndTranslation.width)
+                            store.mouseSwipeEnded(value.translation,
+                                                  predicted: value.predictedEndTranslation)
                         }
                 )
                 .contextMenu { BackgroundMenu(store: store) }
@@ -157,15 +157,20 @@ struct MainContent: View {
 
             // 앱 목록 (창을 끌어 옮기는 동안은 접어서 감춤)
             ZStack(alignment: .topLeading) {
-                CategoryChips(store: store, fontSize: m.compact ? 13 : 14)
+                CategoryChips(store: store, fontSize: 14, compact: m.compact)
                     .frame(width: m.compact ? m.size.width - 40 : m.gridRect.width)
                     .position(x: m.size.width / 2, y: m.chipsY)
 
-                if store.isFiltering {
-                    SearchGrid(store: store)
-                } else {
-                    AppGrid(store: store)
+                Group {
+                    if store.isFiltering {
+                        SearchGrid(store: store)
+                    } else {
+                        AppGrid(store: store)
+                    }
                 }
+                .mask { ScrollClipMask(metrics: m) }
+
+                ScrollIndicator(store: store)
 
                 PageDots(store: store)
                     .position(x: m.size.width / 2, y: m.dotsY)
@@ -265,10 +270,15 @@ struct AppStoreGlyph: Shape {
 struct CategoryChips: View {
     @ObservedObject var store: LauncherStore
     var fontSize: CGFloat = 12
+    /// 팝업 모드: macOS 27 앱 보기 칩 크기(높이 26pt, 좌우 여백 10pt, 간격 8pt)에 맞추고,
+    /// 순정처럼 "전체" 칩 없이 선택한 칩을 다시 누르면 전체로 돌아감
+    var compact = false
 
     var body: some View {
-        HStack(spacing: fontSize * 0.5) {
-            chip("전체", selected: store.selectedCategory == nil) { store.selectedCategory = nil }
+        HStack(spacing: compact ? 8 : fontSize * 0.5) {
+            if !compact {
+                chip("전체", selected: store.selectedCategory == nil) { store.selectedCategory = nil }
+            }
             ForEach(store.availableCategories) { category in
                 chip(category.title, selected: store.selectedCategory == category) {
                     store.selectedCategory = store.selectedCategory == category ? nil : category
@@ -282,9 +292,11 @@ struct CategoryChips: View {
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Text(title)
             .font(.system(size: fontSize, weight: .medium))
+            .tracking(compact ? 0.7 : 0)
             .foregroundStyle(Color.white.opacity(selected ? 1 : 0.8))
-            .padding(.horizontal, fontSize * 0.85)
-            .padding(.vertical, fontSize * 0.42)
+            .padding(.horizontal, compact ? 10 : fontSize * 0.85)
+            .frame(height: compact ? 26 : nil)
+            .padding(.vertical, compact ? 0 : fontSize * 0.42)
             .background(Color.white.opacity(selected ? 0.30 : 0.08), in: Capsule())
             .background(Color.black.opacity(selected ? 0.10 : 0.22), in: Capsule())
             .contentShape(Capsule())
@@ -308,6 +320,48 @@ struct BackgroundMenu: View {
         Button("설정…") { AppDelegate.shared?.openSettings() }
         Divider()
         Button("AppsPad 종료") { NSApp.terminate(nil) }
+    }
+}
+
+/// 세로 스크롤에서 격자를 칩 아래~패널 아래 가장자리로 잘라냄 (위아래 끝은 살짝 흐려지게)
+struct ScrollClipMask: View {
+    let metrics: GridMetrics
+
+    var body: some View {
+        if metrics.vertical {
+            let clip = metrics.scrollClip
+            let fade = min(24, clip.height * 0.1) / clip.height
+            LinearGradient(stops: [.init(color: .clear, location: 0),
+                                   .init(color: .black, location: fade),
+                                   .init(color: .black, location: 1 - fade),
+                                   .init(color: .clear, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(width: clip.width, height: clip.height)
+                .position(x: clip.midX, y: clip.midY)
+                .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
+        } else {
+            Color.black
+        }
+    }
+}
+
+/// 세로 스크롤 위치를 보여 주는 오른쪽의 가는 막대
+struct ScrollIndicator: View {
+    @ObservedObject var store: LauncherStore
+
+    var body: some View {
+        if let info = store.scrollIndicator {
+            let m = store.metrics
+            let clip = m.scrollClip
+            let track = clip.insetBy(dx: 0, dy: 10)
+            let h = max(30, track.height * info.fraction)
+            Capsule()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 5, height: h)
+                .position(x: m.size.width - (m.compact ? 10 : max(m.insets.trailing, 0) + 14),
+                          y: track.minY + h / 2 + (track.height - h) * info.position)
+                .allowsHitTesting(false)
+        }
     }
 }
 

@@ -353,7 +353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 leading: hideDock ? 0 : visible.minX - full.minX,
                                 bottom: hideDock ? 0 : visible.minY - full.minY,
                                 trailing: hideDock ? 0 : full.maxX - visible.maxX)
-        return GridMetrics(size: full.size, insets: insets)
+        return GridMetrics(size: full.size, insets: insets,
+                           vertical: AppSettings.shared.verticalScroll)
     }
 
     func show() {
@@ -379,7 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 window.setFrame(NSRect(origin: origin, size: size)
                                     .insetBy(dx: -margin, dy: -margin), display: false)
-                m = GridMetrics(size: size, compact: true)
+                m = GridMetrics(size: size, compact: true, vertical: AppSettings.shared.verticalScroll)
             } else {
                 window.setFrame(screen.frame, display: false)
                 m = metrics(for: screen)
@@ -388,7 +389,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let alreadyShown = window.isVisible && store.shown
         if !alreadyShown {
-            store.prepareForShow()
+            // 팝업은 열림 애니메이션이 끊기지 않도록 앱 목록 다시 읽기를 애니메이션이 끝난 뒤로 미룸
+            let deferReload = store.metrics.compact
+            store.prepareForShow(reloadNow: !deferReload)
+            if deferReload {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                    guard let self, self.isOpen else { return }
+                    self.store.reload()
+                }
+            }
             lastShownAt = Date()
             if let front = NSWorkspace.shared.frontmostApplication,
                front.processIdentifier != NSRunningApplication.current.processIdentifier {
@@ -451,21 +460,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         from = CATransform3DScale(from, s, s, 1)
         from = CATransform3DTranslate(from, -cx, -cy, 0)
 
-        // 순정처럼 스프링으로 줄어들어 끝에서 자연스럽게 감속 (튕김 없음)
-        let begin = CACurrentMediaTime() + 1.0 / 60
-        let scale = CASpringAnimation(perceptualDuration: GridMetrics.popupAppearDuration, bounce: 0)
+        // 순정 녹화를 프레임별로 재 본 곡선: 약 0.1초 만에 제자리를 살짝 지나쳤다가 되돌아와 멈춤
+        let begin = CACurrentMediaTime()
+        let scale = CASpringAnimation(perceptualDuration: GridMetrics.popupAppearDuration,
+                                      bounce: GridMetrics.popupAppearBounce)
         scale.keyPath = "transform"
         scale.fromValue = NSValue(caTransform3D: from)
         scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
         scale.duration = scale.settlingDuration
         scale.beginTime = begin
         scale.fillMode = .backwards
-        // 투명도는 조금 더 빨리 채워 처음부터 또렷하게
+        // 투명도는 크기가 제자리에 닿을 무렵까지 고르게 채움
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.toValue = 1
-        fade.duration = GridMetrics.popupAppearDuration * 0.55
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.duration = GridMetrics.popupAppearFadeDuration
+        fade.timingFunction = CAMediaTimingFunction(name: .linear)
         fade.beginTime = begin
         fade.fillMode = .backwards
 

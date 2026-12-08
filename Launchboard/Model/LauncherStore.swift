@@ -53,6 +53,9 @@ final class LauncherStore: ObservableObject {
     var onDismiss: (() -> Void)?
 
     private var pageBeforeSearch = 0
+    private var scrollBeforeSearch: CGFloat = 0
+    /// 세로 스크롤: 빈 곳을 끌기 시작할 때의 스크롤 위치
+    private var swipeStartOffset: CGFloat?
     private var iconCache: [String: NSImage] = [:]
     private var grabOffset: CGSize = .zero
     private var lastCursor: CGPoint = .zero
@@ -76,12 +79,14 @@ final class LauncherStore: ObservableObject {
     private func filterChanged(wasFiltering: Bool) {
         updateSearchResults()
         searchSelection = 0
+        if isFiltering && !wasFiltering { scrollBeforeSearch = scrollOffset }
         scrollOffset = 0
         if isFiltering {
             if !wasFiltering { pageBeforeSearch = currentPage }
             currentPage = 0
         } else {
             currentPage = min(pageBeforeSearch, pageCount - 1)
+            if metrics.vertical { scrollOffset = clampedScroll(scrollBeforeSearch) }
         }
     }
 
@@ -96,6 +101,7 @@ final class LauncherStore: ObservableObject {
     private var editingFromDrag = false
 
     var pageCount: Int {
+        if metrics.vertical { return 1 }
         let n = isFiltering ? searchResults.count : layout.count
         return max(1, (n + metrics.perPage - 1) / metrics.perPage)
     }
@@ -122,6 +128,7 @@ final class LauncherStore: ObservableObject {
         if let selected = selectedCategory, !used.contains(selected) { selectedCategory = nil }
         updateSearchResults()
         if currentPage > pageCount - 1 { currentPage = pageCount - 1 }
+        if metrics.vertical { scrollOffset = clampedScroll(scrollOffset) }
     }
 
     private func migrateLegacySiri(to modern: String) {
@@ -434,9 +441,7 @@ final class LauncherStore: ObservableObject {
 
     /// 현재 페이지와 양옆 페이지만 그립니다
     func visibleGridEntries() -> [GridEntry] {
-        let per = metrics.perPage
-        let lo = max(0, (currentPage - 1) * per)
-        let hi = min(layout.count, (currentPage + 2) * per)
+        let (lo, hi) = visibleRange(count: layout.count)
         var result: [GridEntry] = []
         if lo < hi {
             for i in lo..<hi { result.append(GridEntry(index: i, item: layout[i])) }
@@ -447,10 +452,21 @@ final class LauncherStore: ObservableObject {
         return result
     }
 
+    /// 그릴 칸 범위. 페이지 방식은 현재 페이지와 양옆, 세로 스크롤은 보이는 줄과 위아래 한 화면씩
+    private func visibleRange(count: Int) -> (Int, Int) {
+        let m = metrics
+        if m.vertical {
+            let firstRow = Int(max(0, -scrollOffset) / m.cellH)
+            let lo = max(0, (firstRow - m.rows) * m.cols)
+            let hi = min(count, (firstRow + m.rows * 2 + 1) * m.cols)
+            return (lo, hi)
+        }
+        let per = m.perPage
+        return (max(0, (currentPage - 1) * per), min(count, (currentPage + 2) * per))
+    }
+
     func visibleSearchEntries() -> [SearchEntry] {
-        let per = metrics.perPage
-        let lo = max(0, (currentPage - 1) * per)
-        let hi = min(searchResults.count, (currentPage + 2) * per)
+        let (lo, hi) = visibleRange(count: searchResults.count)
         guard lo < hi else { return [] }
         return (lo..<hi).map { SearchEntry(index: $0, app: searchResults[$0]) }
     }
@@ -561,7 +577,8 @@ final class LauncherStore: ObservableObject {
         }
     }
 
-    func prepareForShow() {
+    /// reloadNow가 false면 앱 목록 다시 읽기(폴더 훑기·아이콘 캐시 비우기)는 부르는 쪽이 나중에 함
+    func prepareForShow(reloadNow: Bool = true) {
         query = ""
         selectedCategory = nil
         openFolderID = nil
@@ -569,7 +586,7 @@ final class LauncherStore: ObservableObject {
         draggingID = nil
         folderDragPath = nil
         scrollOffset = 0
-        reload()
+        if reloadNow { reload() }
         focusToken += 1
     }
 
@@ -590,17 +607,76 @@ final class LauncherStore: ObservableObject {
             guard !searchResults.isEmpty else { return true }
             let next = searchSelection + dx + dy * metrics.cols
             searchSelection = min(max(0, next), searchResults.count - 1)
+            if metrics.vertical {
+                scrollToShow(index: searchSelection)
+                return true
+            }
             let page = searchSelection / metrics.perPage
             if page != currentPage { goToPage(page) }
             return true
+        }
+        if metrics.vertical {
+            // 세로 스크롤: 위아래 방향키로 한 줄씩
+            if dy != 0 { scrollTo(scrollOffset - CGFloat(dy) * metrics.cellH); return true }
+            return false
         }
         if dx != 0 { goToPage(currentPage + dx); return true }
         return false
     }
 
+    // MARK: 세로 스크롤
+
+    /// 지금 목록(검색 결과 또는 배치)에서 내릴 수 있는 최대 양
+    private var maxScroll: CGFloat {
+        metrics.maxScroll(count: isFiltering ? searchResults.count : layout.count)
+    }
+
+    /// 스크롤 위치를 허용 범위(0 ~ -maxScroll)로 맞춤
+    func clampedScroll(_ value: CGFloat) -> CGFloat {
+        min(0, max(-maxScroll, value))
+    }
+
+    /// 범위를 벗어난 만큼은 저항을 줘서 늘어나듯 움직임 (트랙패드·끌기)
+    private func rubberBanded(_ value: CGFloat) -> CGFloat {
+        let c = clampedScroll(value)
+        return c + (value - c) * 0.3
+    }
+
+    func scrollTo(_ value: CGFloat, animated: Bool = true) {
+        let target = clampedScroll(value)
+        if animated {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { scrollOffset = target }
+        } else {
+            scrollOffset = target
+        }
+    }
+
+    /// index 칸이 보이도록 필요한 만큼만 스크롤
+    private func scrollToShow(index: Int) {
+        let m = metrics
+        let rowTop = m.gridRect.minY + CGFloat(index / m.cols) * m.cellH
+        let visibleTop = m.scrollClip.minY + 6
+        let visibleBottom = m.scrollClip.maxY
+        if rowTop + scrollOffset < visibleTop {
+            scrollTo(visibleTop - rowTop)
+        } else if rowTop + m.cellH + scrollOffset > visibleBottom {
+            scrollTo(visibleBottom - rowTop - m.cellH)
+        }
+    }
+
+    /// 세로 스크롤 표시줄: (보이는 비율, 위치 0~1). 내릴 게 없으면 nil
+    var scrollIndicator: (fraction: CGFloat, position: CGFloat)? {
+        guard metrics.vertical else { return nil }
+        let maxS = maxScroll
+        guard maxS > 1 else { return nil }
+        let visible = metrics.scrollClip.height
+        return (visible / (visible + maxS), min(1, max(0, -scrollOffset / maxS)))
+    }
+
     // MARK: 페이지
 
     func goToPage(_ page: Int) {
+        if metrics.vertical { currentPage = 0; return }
         let maxPage = draggingID != nil ? pageCount : pageCount - 1
         let target = min(max(0, page), maxPage)
         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
@@ -611,15 +687,29 @@ final class LauncherStore: ObservableObject {
 
     // MARK: 마우스로 빈 곳을 끌어서 페이지 넘기기
 
-    func mouseSwipeChanged(_ translation: CGFloat) {
+    func mouseSwipeChanged(_ translation: CGSize) {
         guard openFolderID == nil, draggingID == nil else { return }
+        if metrics.vertical {
+            if swipeStartOffset == nil { swipeStartOffset = scrollOffset }
+            scrollOffset = rubberBanded((swipeStartOffset ?? 0) + translation.height)
+            return
+        }
+        let translation = translation.width
         let atStart = currentPage == 0 && translation > 0
         let atEnd = currentPage >= pageCount - 1 && translation < 0
         scrollOffset = (atStart || atEnd) ? translation * 0.3 : translation
     }
 
-    func mouseSwipeEnded(_ translation: CGFloat, predicted: CGFloat) {
+    func mouseSwipeEnded(_ translation: CGSize, predicted: CGSize) {
         guard openFolderID == nil, draggingID == nil else { return }
+        if metrics.vertical {
+            // 놓은 뒤에도 관성만큼 조금 더 미끄러짐
+            let start = swipeStartOffset ?? scrollOffset
+            swipeStartOffset = nil
+            scrollTo(start + translation.height + (predicted.height - translation.height) * 0.6)
+            return
+        }
+        let translation = translation.width, predicted = predicted.width
         let threshold = metrics.size.width * 0.12
         // 짧게 휙 넘긴 경우도 인정 (관성 예측값 사용)
         let decisive = abs(predicted) > abs(translation) * 1.5 ? predicted : translation
@@ -748,6 +838,7 @@ final class LauncherStore: ObservableObject {
 
     func handleScroll(_ event: NSEvent) {
         guard openFolderID == nil, shown else { return }
+        if metrics.vertical { handleVerticalScroll(event); return }
         if event.momentumPhase != [] { return }
         let dx = event.scrollingDeltaX
         let dy = event.scrollingDeltaY
@@ -778,6 +869,34 @@ final class LauncherStore: ObservableObject {
         }
     }
 
+    /// 세로 스크롤: 트랙패드는 손가락·관성을 그대로 따라가고, 마우스 휠은 한 칸에 반 줄씩
+    private func handleVerticalScroll(_ event: NSEvent) {
+        guard draggingID == nil else { return }
+        let dy = event.scrollingDeltaY
+        if event.hasPreciseScrollingDeltas {
+            if event.momentumPhase != [] {
+                // 관성: 끝에 닿으면 멈춤
+                if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
+                    scrollTo(scrollOffset)
+                } else {
+                    scrollOffset = clampedScroll(scrollOffset + dy)
+                }
+                return
+            }
+            if event.phase.contains(.began) || event.phase.contains(.changed) {
+                let raw = clampedScroll(scrollOffset) + (scrollOffset - clampedScroll(scrollOffset)) / 0.3
+                scrollOffset = rubberBanded(raw + dy)
+            }
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                // 범위 밖으로 늘어났으면 되돌아감 (관성이 이어지면 위에서 처리)
+                if scrollOffset != clampedScroll(scrollOffset) { scrollTo(scrollOffset) }
+            }
+        } else {
+            guard abs(dy) > 0.01 else { return }
+            scrollTo(scrollOffset + dy * metrics.cellH * 0.5)
+        }
+    }
+
     // MARK: 메인 격자 드래그
 
     func dragChanged(id: String, location: CGPoint, start: CGPoint) {
@@ -800,20 +919,28 @@ final class LauncherStore: ObservableObject {
         guard let id = draggingID, let from = layout.firstIndex(where: { $0.id == id }) else { return }
         let m = metrics
 
-        // 화면 가장자리에 머물면 페이지 넘김
+        // 화면 가장자리에 머물면 페이지 넘김 (세로 스크롤은 위아래 가장자리에서 스크롤)
         let edge: CGFloat = 40
         let dir: Int
-        if lastCursor.x < edge { dir = -1 } else if lastCursor.x > m.size.width - edge { dir = 1 } else { dir = 0 }
+        if m.vertical {
+            let clip = m.scrollClip
+            if lastCursor.y < clip.minY + edge { dir = -1 } else if lastCursor.y > clip.maxY - edge { dir = 1 } else { dir = 0 }
+        } else if lastCursor.x < edge { dir = -1 } else if lastCursor.x > m.size.width - edge { dir = 1 } else { dir = 0 }
         if dir != edgeDirection {
             edgeDirection = dir
             edgeTask?.cancel()
             edgeTask = nil
             if dir != 0 {
+                let vertical = m.vertical
                 edgeTask = Task { [weak self] in
                     while !Task.isCancelled {
-                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        try? await Task.sleep(nanoseconds: vertical ? 250_000_000 : 650_000_000)
                         guard !Task.isCancelled, let self else { return }
-                        self.goToPage(self.currentPage + dir)
+                        if vertical {
+                            self.scrollTo(self.scrollOffset - CGFloat(dir) * self.metrics.cellH * 0.5)
+                        } else {
+                            self.goToPage(self.currentPage + dir)
+                        }
                         self.updateDragTarget()
                     }
                 }
@@ -822,16 +949,16 @@ final class LauncherStore: ObservableObject {
         if dir != 0 { clearMerge(); return }
 
         let probe = CGPoint(x: dragLocation.x, y: dragLocation.y - labelOffset)
-        guard let slot = m.slot(at: probe), !layout.isEmpty else { clearMerge(); return }
-        let target = min(currentPage * m.perPage + slot, layout.count - 1)
+        guard let slot = m.slot(at: probe, offset: scrollOffset), !layout.isEmpty else { clearMerge(); return }
+        let target = min(m.vertical ? slot : currentPage * m.perPage + slot, layout.count - 1)
         guard target != from else { clearMerge(); return }
 
         // 아이콘 한가운데 위 → 폴더 만들기 후보
-        let tc = m.center(index: target, currentPage: currentPage, offset: 0)
+        let tc = m.center(index: target, currentPage: currentPage, offset: m.vertical ? scrollOffset : 0)
         let dist = hypot(probe.x - tc.x, probe.y - (tc.y - labelOffset))
         var draggingApp = false
         if case .app = layout[from] { draggingApp = true }
-        if draggingApp && dist < m.iconSize * 0.42 && target / m.perPage == currentPage {
+        if draggingApp && dist < m.iconSize * 0.42 && (m.vertical || target / m.perPage == currentPage) {
             let tid = layout[target].id
             if mergeCandidateID != tid {
                 clearMerge()
@@ -875,6 +1002,7 @@ final class LauncherStore: ObservableObject {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { draggingID = nil }
         endDragEditing()
         if currentPage > pageCount - 1 { goToPage(pageCount - 1) }
+        if metrics.vertical { scrollTo(scrollOffset) }
         saveLayout()
     }
 

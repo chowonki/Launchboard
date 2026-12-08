@@ -36,7 +36,15 @@ struct SettingsView: View {
                         .frame(width: 240)
                     }
                 }
+                Picker("앱 목록 넘기기", selection: $settings.verticalScroll) {
+                    Text("페이지").tag(false)
+                    Text("세로 스크롤").tag(true)
+                }
+                .pickerStyle(.segmented)
                 LabeledContent("전체 화면 ↔ 팝업 전환", value: "⌃ ⌘ F")
+                Text("페이지는 예전 Launchpad처럼 좌우로 한 화면씩 넘기고, 세로 스크롤은 macOS 27 앱 보기처럼 위아래로 이어서 스크롤해요. 다음에 열 때부터 적용돼요.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Text("블러 강도는 전체 화면과 팝업이 따로 기억돼요. 지금 고른 모양의 값을 조절해요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
