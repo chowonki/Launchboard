@@ -161,21 +161,21 @@ struct MainContent: View {
 
     private var searchField: some View {
         let compact = store.metrics.compact
-        return HStack(spacing: 8) {
+        // macOS 27 앱 보기의 검색창처럼 크고 두툼한 캡슐
+        return HStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: compact ? 18 : 20, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.9))
             // 기본 안내 문구는 너무 흐려서 색을 직접 지정
             TextField("", text: $store.query,
                       prompt: Text("검색").foregroundStyle(Color.white.opacity(0.72)))
                 .textFieldStyle(.plain)
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: compact ? 18 : 20, weight: .medium))
                 .foregroundStyle(.white)
                 .focused($searchFocused)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .frame(width: compact ? 300 : 360)
+        .padding(.horizontal, 22)
+        .frame(width: compact ? 400 : 460, height: compact ? 50 : 56)
         // 캡슐이 또렷하게 보이도록: 유리 재질 + 밝은 테두리 + 위쪽 하이라이트 + 그림자
         // 뒤 화면이 밝아도 흰 글자가 잘 보이도록 어두운 바탕을 유리 재질 위에 깔아 줌
         .background(Color.black.opacity(0.32), in: Capsule())

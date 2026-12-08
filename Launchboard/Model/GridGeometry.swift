@@ -32,21 +32,21 @@ struct GridMetrics: Equatable {
         CGSize(width: min(920, visible.width - 80), height: min(680, visible.height - 80))
     }
 
-    var searchY: CGFloat { compact ? 36 : insets.top + 48 }
+    var searchY: CGFloat { compact ? 42 : insets.top + 52 }
     /// 검색창 아래 카테고리 칩 줄 위치
-    var chipsY: CGFloat { compact ? 80 : insets.top + 96 }
+    var chipsY: CGFloat { compact ? 96 : insets.top + 110 }
     var dotsY: CGFloat { compact ? size.height - 22 : size.height - insets.bottom - 34 }
 
     var perPage: Int { cols * rows }
 
     var gridRect: CGRect {
         if compact {
-            let top: CGFloat = 104, bottom: CGFloat = 40, side: CGFloat = 26
+            let top: CGFloat = 120, bottom: CGFloat = 40, side: CGFloat = 26
             return CGRect(x: side, y: top,
                           width: max(300, size.width - side * 2),
                           height: max(250, size.height - top - bottom))
         }
-        let top = insets.top + 122
+        let top = insets.top + 136
         let bottom = insets.bottom + 70
         let side = max(insets.leading, insets.trailing) + max(50, size.width * 0.09)
         return CGRect(x: side, y: top,
