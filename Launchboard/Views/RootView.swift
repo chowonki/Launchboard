@@ -58,6 +58,7 @@ struct RootView: View {
         let popup = m.compact
         let radius = GridMetrics.popupCornerRadius
         let panel = RoundedRectangle(cornerRadius: popup ? radius : 0, style: .continuous)
+        let panelTop = m.panelTop
         ZStack {
             if popup {
                 // 그림자 여백을 누르면 패널 바깥을 누른 것으로 보고 닫음
@@ -86,7 +87,11 @@ struct RootView: View {
                     Color.black.opacity(0.18)
                 }
             }
-            .frame(width: popup ? m.size.width : nil, height: popup ? m.size.height : nil)
+            .frame(width: popup ? m.size.width : nil, height: popup ? m.size.height - panelTop : nil)
+            .offset(y: panelTop / 2)   // 팝업: 검색창 아래부터 패널을 그림
+            // 창을 끌어 옮기는 동안은 패널을 검색창 쪽으로 접음
+            .scaleEffect(x: 1, y: store.movingWindow ? 0.02 : 1, anchor: .top)
+            .opacity(store.movingWindow ? 0 : 1)
             .scaleEffect(popup && !store.shown ? 0.96 : 1)
             .opacity(store.shown ? 1 : 0)
 
@@ -99,7 +104,7 @@ struct RootView: View {
                 }
             }
             .coordinateSpace(name: "root")
-            .clipShape(panel)
+            .clipShape(PopupClip(panelTop: panelTop, cornerRadius: popup ? radius : 0))
             .scaleEffect(store.shown ? 1 : (popup ? 0.96 : 1.07))
             .opacity(store.shown ? 1 : 0)
         }
@@ -125,68 +130,133 @@ struct MainContent: View {
                     DragGesture(minimumDistance: m.compact ? 3 : 8)
                         .onChanged { value in
                             if m.compact {
-                                AppDelegate.shared?.dragPopupWindow()
+                                AppDelegate.shared?.dragPopupWindow(translation: value.translation)
                             } else {
                                 store.mouseSwipeChanged(value.translation.width)
                             }
                         }
                         .onEnded { value in
-                            guard !m.compact else { return }
+                            guard !m.compact else {
+                                AppDelegate.shared?.endPopupDrag()
+                                return
+                            }
                             store.mouseSwipeEnded(value.translation.width,
                                                   predicted: value.predictedEndTranslation.width)
                         }
                 )
                 .contextMenu { BackgroundMenu(store: store) }
 
-            searchField
-                .position(x: m.size.width / 2, y: m.searchY)
-
-            CategoryChips(store: store, fontSize: m.compact ? 12 : 14)
-                .frame(width: m.compact ? m.size.width - 40 : m.gridRect.width)
-                .position(x: m.size.width / 2, y: m.chipsY)
-
-            if store.isFiltering {
-                SearchGrid(store: store)
-            } else {
-                AppGrid(store: store)
+            if m.compact {
+                // 팝업: 검색창 줄의 빈 곳은 패널 바깥이므로 누르면 닫음
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: m.size.width, height: m.panelTop)
+                    .onTapGesture { store.onDismiss?() }
             }
 
-            PageDots(store: store)
-                .position(x: m.size.width / 2, y: m.dotsY)
+            // 앱 목록 (창을 끌어 옮기는 동안은 접어서 감춤)
+            ZStack(alignment: .topLeading) {
+                CategoryChips(store: store, fontSize: m.compact ? 12 : 14)
+                    .frame(width: m.compact ? m.size.width - 40 : m.gridRect.width)
+                    .position(x: m.size.width / 2, y: m.chipsY)
+
+                if store.isFiltering {
+                    SearchGrid(store: store)
+                } else {
+                    AppGrid(store: store)
+                }
+
+                PageDots(store: store)
+                    .position(x: m.size.width / 2, y: m.dotsY)
+            }
+            .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
+            .scaleEffect(x: 1, y: store.movingWindow ? 0.02 : 1, anchor: .top)
+            .opacity(store.movingWindow ? 0 : 1)
+            .allowsHitTesting(!store.movingWindow)
+
+            searchField
+                .position(x: m.size.width / 2, y: m.searchY)
         }
         .frame(width: m.size.width, height: m.size.height)
         .onAppear { searchFocused = true }
         .onChange(of: store.focusToken) { _, _ in searchFocused = true }
     }
 
+    /// 검색창 바탕 유리. 창 블러를 쓸 수 있으면 그 블러가 비치게 색만 칠함
+    /// (SwiftUI 재질은 그림자 범위까지 사각형으로 칠해져, 그 부분까지 창 블러가 걸려 버림)
+    @ViewBuilder private var searchGlass: some View {
+        if WindowBlur.isAvailable {
+            Capsule().fill(Color.black.opacity(0.22))
+        } else {
+            Capsule().fill(.ultraThinMaterial)
+        }
+    }
+
     private var searchField: some View {
-        let compact = store.metrics.compact
         // macOS 27 앱 보기의 검색창처럼 크고 두툼한 캡슐
-        return HStack(spacing: 12) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: compact ? 18 : 20, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.9))
+        return HStack(spacing: 14) {
+            AppStoreGlyph()
+                .stroke(Color.white.opacity(0.9),
+                        style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+                .frame(width: 26, height: 26)
             // 기본 안내 문구는 너무 흐려서 색을 직접 지정
             TextField("", text: $store.query,
-                      prompt: Text("검색").foregroundStyle(Color.white.opacity(0.72)))
+                      prompt: Text("응용 프로그램").foregroundStyle(Color.white.opacity(0.72)))
                 .textFieldStyle(.plain)
-                .font(.system(size: compact ? 18 : 20, weight: .medium))
+                .font(.system(size: 23, weight: .medium))
                 .foregroundStyle(.white)
                 .focused($searchFocused)
         }
-        .padding(.horizontal, 22)
-        .frame(width: compact ? 400 : 460, height: compact ? 50 : 56)
+        .padding(.horizontal, 32)
+        .frame(width: GridMetrics.searchSize.width, height: GridMetrics.searchSize.height)
         // 캡슐이 또렷하게 보이도록: 유리 재질 + 밝은 테두리 + 위쪽 하이라이트 + 그림자
         // 뒤 화면이 밝아도 흰 글자가 잘 보이도록 어두운 바탕을 유리 재질 위에 깔아 줌
         .background(Color.black.opacity(0.32), in: Capsule())
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(searchGlass)
         .overlay(
             Capsule().strokeBorder(
                 LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.15)],
                                startPoint: .top, endPoint: .bottom),
                 lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.25), radius: 10, y: 4)
+        // 그림자는 창 블러가 그 범위까지 사각형으로 번지게 만들어서, 창 블러를 쓸 때는 넣지 않음
+        .shadow(color: Color.black.opacity(WindowBlur.isAvailable ? 0 : 0.25), radius: 10, y: 4)
+        // 팝업: 검색창(아이콘·여백 부분)을 끌어 창을 옮길 수 있음
+        .contentShape(Capsule())
+        .gesture(
+            DragGesture(minimumDistance: 3)
+                .onChanged { value in
+                    if store.metrics.compact { AppDelegate.shared?.dragPopupWindow(translation: value.translation) }
+                }
+                .onEnded { _ in AppDelegate.shared?.endPopupDrag() }
+        )
+    }
+}
+
+/// 팝업 모드의 내용 잘라내기 모양: 위쪽 검색창 줄은 그대로 두고, 그 아래 패널은 모서리를 둥글게
+struct PopupClip: Shape {
+    var panelTop: CGFloat
+    var cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: panelTop))
+        p.addRoundedRect(in: CGRect(x: rect.minX, y: rect.minY + panelTop,
+                                    width: rect.width, height: rect.height - panelTop),
+                         cornerSize: CGSize(width: cornerRadius, height: cornerRadius), style: .continuous)
+        return p
+    }
+}
+
+/// App Store 아이콘의 'A' 모양 (두 다리 + 가로대 + 왼쪽 아래 받침)
+struct AppStoreGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
+        p.move(to: pt(0.58, 0.08)); p.addLine(to: pt(0.24, 0.70))   // 왼쪽 다리
+        p.move(to: pt(0.42, 0.08)); p.addLine(to: pt(0.88, 0.92))   // 오른쪽 다리
+        p.move(to: pt(0.08, 0.70)); p.addLine(to: pt(0.92, 0.70))   // 가로대
+        p.move(to: pt(0.17, 0.83)); p.addLine(to: pt(0.11, 0.93))   // 왼쪽 아래 받침
+        return p
     }
 }
 

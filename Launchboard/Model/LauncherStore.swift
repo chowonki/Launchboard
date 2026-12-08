@@ -37,6 +37,8 @@ final class LauncherStore: ObservableObject {
     @Published var openFolderID: UUID?
     @Published var editing = false
     @Published var shown = false
+    /// 팝업 창을 끌어 옮기는 중이면 true. 이동하는 동안 앱 목록 패널을 접어 둠
+    @Published var movingWindow = false
     @Published var focusToken = 0
 
     // 메인 격자 드래그

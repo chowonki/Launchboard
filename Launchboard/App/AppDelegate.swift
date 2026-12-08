@@ -27,6 +27,101 @@ extension NSAlert {
 final class LauncherWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    // 검색창 등 입력란의 커서를 macOS 27 앱 보기처럼 빛나는 모양으로 바꿈.
+    // SwiftUI 입력란은 자기 전용 편집기를 써야 해서 편집기는 그대로 두고 커서만 꾸밈
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        let editor = super.fieldEditor(createFlag, for: object)
+        if let textView = editor as? NSTextView { GlowCaret.apply(to: textView) }
+        return editor
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let ok = super.makeFirstResponder(responder)
+        if let textView = firstResponder as? NSTextView { GlowCaret.apply(to: textView) }
+        return ok
+    }
+}
+
+/// macOS 27 앱 보기처럼 커서(삽입 표시)를 흰 막대 + 둘레에 은은한 빛(위는 파랑, 아래는 주황)으로 그림
+enum GlowCaret {
+    /// 위에서 아래 순서의 빛 색
+    private static let glowColors: [NSColor] = [
+        NSColor(red: 0.45, green: 0.72, blue: 1.0, alpha: 1),    // 파랑
+        NSColor(red: 0.85, green: 0.6, blue: 1.0, alpha: 1),     // 보라
+        NSColor(red: 1.0, green: 0.78, blue: 0.42, alpha: 1),    // 주황
+    ]
+    private static let width: CGFloat = 2.5
+
+    @MainActor
+    static func apply(to textView: NSTextView) {
+        textView.insertionPointColor = .clear   // 기본 파란 막대는 감추고 직접 그린 것만 보이게
+        // 커서 뷰는 편집기 바깥의 오버레이에 편집이 시작된 뒤 생기므로,
+        // 창 전체에서 조금씩 시간을 두고 찾아 꾸밈
+        for delay in [0.0, 0.05, 0.3, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak textView] in
+                if let root = textView?.window?.contentView?.superview { decorateIndicators(in: root) }
+            }
+        }
+    }
+
+    // macOS 14 이상: 커서는 NSTextInsertionIndicator 하위 뷰가 그림
+    @MainActor
+    private static func decorateIndicators(in view: NSView) {
+        for sub in view.subviews {
+            if let indicator = sub as? NSTextInsertionIndicator {
+                decorate(indicator)
+            } else {
+                decorateIndicators(in: sub)
+            }
+        }
+    }
+
+    @MainActor
+    private static func decorate(_ indicator: NSTextInsertionIndicator) {
+        // 커서 뷰 자체는 폭이 0이고, 실제 막대는 안쪽 레이어가 그리며 깜빡임도 그 레이어의 투명도로 함.
+        // 그 레이어 안에 빛과 흰 막대를 넣어 깜빡임을 그대로 따르게 함
+        guard let bar = indicator.layer?.sublayers?.first(where: { !$0.isHidden && $0.frame.width > 0 && $0.frame.width < 4 }),
+              bar.sublayers?.contains(where: { $0.name == "glow" }) != true else { return }
+        indicator.color = .clear
+        indicator.layer?.masksToBounds = false
+        bar.masksToBounds = false
+
+        // 이 커서는 입력란 영역 밖으로는 그려지지 않으므로(SwiftUI가 잘라냄)
+        // 흰 막대를 위아래로 조금 줄이고, 그 여백과 좌우로 빛이 번지게 함
+        let inset: CGFloat = 3
+        let container = CALayer()
+        container.name = "glow"
+        container.frame = bar.bounds.insetBy(dx: -(width - bar.bounds.width) / 2, dy: inset)
+        container.autoresizingMask = [.layerHeightSizable]
+
+        // 막대를 세 토막으로 나눠 위아래로 색이 바뀌는 빛을 만듦
+        let flipped = bar.contentsAreFlipped()   // 커서 레이어는 위가 0인 좌표계
+        let count = CGFloat(glowColors.count)
+        let h = container.bounds.height / count
+        for (i, color) in glowColors.enumerated() {
+            // 첫 색(파랑)이 맨 위에 오게 배치
+            let y = flipped ? h * CGFloat(i) : container.bounds.height - h * CGFloat(i + 1)
+            // 토막마다 그 색의 타원형 빛을 겹쳐 그려, 위아래로 색이 자연스럽게 바뀌게 함
+            let seg = CAGradientLayer()
+            seg.type = .radial
+            seg.colors = [color.withAlphaComponent(0.75).cgColor, color.withAlphaComponent(0).cgColor]
+            seg.startPoint = CGPoint(x: 0.5, y: 0.5)
+            seg.endPoint = CGPoint(x: 1, y: 1)
+            seg.frame = CGRect(x: 0, y: y, width: width, height: h).insetBy(dx: -6, dy: -inset - 1)
+            seg.autoresizingMask = [.layerHeightSizable, .layerMinYMargin, .layerMaxYMargin]
+            container.addSublayer(seg)
+        }
+
+        let core = CALayer()
+        core.frame = container.bounds
+        core.autoresizingMask = [.layerHeightSizable]
+        core.backgroundColor = NSColor.white.cgColor
+        core.cornerRadius = width / 2
+        container.addSublayer(core)
+
+        bar.addSublayer(container)
+    }
 }
 
 @MainActor
@@ -333,12 +428,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return NSPointFromString(text)
     }
 
-    /// 팝업 패널의 빈 곳을 끌면 창을 옮김 (마우스를 뗄 때까지 시스템이 창을 따라 움직여 줌)
-    func dragPopupWindow() {
-        guard store.metrics.compact, let event = NSApp.currentEvent,
-              event.type == .leftMouseDragged, event.window === window else { return }
-        window.performDrag(with: event)
+    /// 끌기를 시작할 때의 마우스 위치와 창 위치 (화면 좌표)
+    private var dragStart: (mouse: NSPoint, origin: NSPoint)?
+
+    /// 팝업의 검색창이나 패널 빈 곳을 끌면 창을 옮김. 옮기는 동안은 앱 목록을 접어 검색창만 따라다니게 함
+    /// translation: SwiftUI 끌기 제스처가 알려 준 이동량(아래가 +). 끌기가 인식되기 전 움직인 만큼도 반영하는 데 씀
+    func dragPopupWindow(translation: CGSize = .zero) {
+        guard store.metrics.compact, window.isVisible else { return }
+        // 지금 처리 중인 끌기 이벤트의 위치(화면 좌표). 없으면 현재 마우스 위치
+        var mouse = NSEvent.mouseLocation
+        if let event = NSApp.currentEvent, event.type == .leftMouseDragged, let w = event.window {
+            mouse = w.convertPoint(toScreen: event.locationInWindow)
+        }
+        if dragStart == nil {
+            // 화면 좌표는 위가 +이므로 세로 이동량은 부호를 바꿔 처음 누른 지점을 구함
+            let pressed = NSPoint(x: mouse.x - translation.width, y: mouse.y + translation.height)
+            dragStart = (pressed, window.frame.origin)
+            withAnimation(.easeOut(duration: 0.18)) { store.movingWindow = true }
+        }
+        guard let start = dragStart else { return }
+        window.setFrameOrigin(NSPoint(x: start.origin.x + mouse.x - start.mouse.x,
+                                      y: start.origin.y + mouse.y - start.mouse.y))
         popupMoved = true
+    }
+
+    /// 끌기를 마치면 앱 목록을 다시 펼침
+    func endPopupDrag() {
+        guard dragStart != nil else { return }
+        dragStart = nil
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { store.movingWindow = false }
     }
 
     /// 드래그로 옮긴 적이 있으면 닫을 때 그 위치를 기억
