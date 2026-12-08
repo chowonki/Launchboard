@@ -61,6 +61,11 @@ final class LauncherStore: ObservableObject {
     private var lastCursor: CGPoint = .zero
     private var mergeCandidateID: String?
     private var mergeTask: Task<Void, Never>?
+    /// 자리 바꾸기는 그 칸에 잠깐 머물렀을 때만 함. 지나가는 길에 바로 바꾸면
+    /// 옆 아이콘 위로 가서 폴더를 만들기 전에 그 아이콘이 먼저 비켜나 버림
+    private var reorderTask: Task<Void, Never>?
+    private var reorderTarget: Int?
+    private static let reorderDelay: UInt64 = 200_000_000
     private var edgeTask: Task<Void, Never>?
     private var edgeDirection = 0
     private var lastWheelFlip = Date.distantPast
@@ -873,7 +878,10 @@ final class LauncherStore: ObservableObject {
     private func handleVerticalScroll(_ event: NSEvent) {
         guard draggingID == nil else { return }
         let dy = event.scrollingDeltaY
-        if event.hasPreciseScrollingDeltas {
+        if event.hasPreciseScrollingDeltas && event.phase == [] && event.momentumPhase == [] {
+            // 제스처 단계가 없는 정밀 스크롤 (Logi Options+ 등의 부드러운 휠 스크롤): 값만큼 바로 이동
+            scrollOffset = clampedScroll(scrollOffset + dy)
+        } else if event.hasPreciseScrollingDeltas {
             if event.momentumPhase != [] {
                 // 관성: 끝에 닿으면 멈춤
                 if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
@@ -948,12 +956,14 @@ final class LauncherStore: ObservableObject {
         }
         // 페이지 방식은 넘기는 동안 자리를 바꾸지 않음. 세로 스크롤은 스크롤되는 동안에도
         // 손가락 아래 칸으로 계속 옮겨, 놓은 자리에 그대로 들어가게 함 (폴더 만들기만 막음)
-        if dir != 0 { clearMerge(); if !m.vertical { return } }
+        if dir != 0 { clearMerge(); if !m.vertical { cancelReorder(); return } }
 
         let probe = CGPoint(x: dragLocation.x, y: dragLocation.y - labelOffset)
-        guard let slot = m.slot(at: probe, offset: scrollOffset), !layout.isEmpty else { clearMerge(); return }
+        guard let slot = m.slot(at: probe, offset: scrollOffset), !layout.isEmpty else {
+            clearMerge(); cancelReorder(); return
+        }
         let target = min(m.vertical ? slot : currentPage * m.perPage + slot, layout.count - 1)
-        guard target != from else { clearMerge(); return }
+        guard target != from else { clearMerge(); cancelReorder(); return }
 
         // 아이콘 한가운데 위 → 폴더 만들기 후보
         let tc = m.center(index: target, currentPage: currentPage, offset: m.vertical ? scrollOffset : 0)
@@ -961,6 +971,7 @@ final class LauncherStore: ObservableObject {
         var draggingApp = false
         if case .app = layout[from] { draggingApp = true }
         if draggingApp && dir == 0 && dist < m.iconSize * 0.42 && (m.vertical || target / m.perPage == currentPage) {
+            cancelReorder()
             let tid = layout[target].id
             if mergeCandidateID != tid {
                 clearMerge()
@@ -974,11 +985,35 @@ final class LauncherStore: ObservableObject {
             return
         }
 
-        // 아이콘 사이 → 자리 바꾸기
+        // 아이콘 사이 → 그 칸에 잠깐 머물면 자리 바꾸기
         clearMerge()
+        guard reorderTarget != target else { return }
+        reorderTarget = target
+        reorderTask?.cancel()
+        reorderTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.reorderDelay)
+            guard !Task.isCancelled, let self, self.reorderTarget == target else { return }
+            self.applyReorder()
+        }
+    }
+
+    /// 기다리던 자리 바꾸기를 지금 적용
+    private func applyReorder() {
+        reorderTask?.cancel()
+        reorderTask = nil
+        defer { reorderTarget = nil }
+        guard let id = draggingID, let target = reorderTarget,
+              let from = layout.firstIndex(where: { $0.id == id }),
+              target != from, target < layout.count else { return }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
             layout.move(fromOffsets: IndexSet(integer: from), toOffset: target > from ? target + 1 : target)
         }
+    }
+
+    private func cancelReorder() {
+        reorderTask?.cancel()
+        reorderTask = nil
+        reorderTarget = nil
     }
 
     private func clearMerge() {
@@ -997,7 +1032,11 @@ final class LauncherStore: ObservableObject {
         mergeTask?.cancel()
         mergeTask = nil
         if let id = draggingID, let target = mergeTargetID {
+            cancelReorder()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { merge(id, into: target) }
+        } else if reorderTarget != nil {
+            // 머무를 시간이 차기 전에 놓아도 놓은 칸으로 들어가게
+            applyReorder()
         }
         mergeTargetID = nil
         mergeCandidateID = nil
