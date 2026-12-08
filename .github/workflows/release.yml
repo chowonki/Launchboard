@@ -125,7 +125,8 @@ jobs:
           pkgbuild --analyze --root pkg-root component.plist
           plutil -replace 0.BundleIsRelocatable -bool NO component.plist
           pkgbuild --root pkg-root --component-plist component.plist \
-            --identifier local.appspad.pkg --version "$VERSION" --install-location / AppsPad.pkg
+            --identifier local.appspad.pkg --version "$VERSION" --install-location / \
+            --scripts packaging/pkg-scripts AppsPad.pkg
 
           # 검증: DMG를 마운트해 서명 확인, PKG 안에 실행 파일이 들어 있는지 확인
           MNT=$(mktemp -d)

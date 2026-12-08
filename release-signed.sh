@@ -110,8 +110,13 @@ pkgbuild --quiet --analyze --root "$WORK/pkg-root" "$WORK/component.plist"
 plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/component.plist"
 pkgbuild --quiet --root "$WORK/pkg-root" --component-plist "$WORK/component.plist" \
   --identifier local.appspad.pkg --version "$VERSION" --install-location / \
+  --scripts packaging/pkg-scripts \
   --sign "$INSTALLER_ID" --timestamp "$OUT/AppsPad.pkg"
 notarize "$OUT/AppsPad.pkg" "$OUT/AppsPad.pkg"
+# 설치 전 종료·설치 뒤 다시 켜기 스크립트가 들어갔는지 확인
+pkgutil --expand "$OUT/AppsPad.pkg" "$WORK/pkg-check"
+[ -x "$WORK/pkg-check/Scripts/preinstall" ] && [ -x "$WORK/pkg-check/Scripts/postinstall" ] \
+  || { echo "PKG에 설치 스크립트가 없습니다" >&2; exit 1; }
 
 step "검증"
 mkdir -p "$WORK/verify"

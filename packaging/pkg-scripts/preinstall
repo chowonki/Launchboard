@@ -1,0 +1,15 @@
+#!/bin/sh
+# pkg 설치 전: 실행 중인 AppsPad를 종료해 앱 파일을 안전하게 바꿀 수 있게 함.
+# 실행 중이었으면 설치 뒤 다시 켜도록 그 사용자를 기록해 둠.
+MARK=/private/tmp/local.appspad.relaunch
+rm -f "$MARK"
+if pgrep -x AppsPad >/dev/null 2>&1; then
+  user=$(stat -f %Su /dev/console)
+  if [ -n "$user" ] && [ "$user" != root ]; then echo "$user" > "$MARK"; fi
+  pkill -x AppsPad 2>/dev/null
+  # 정상 종료를 최대 5초 기다리고, 그래도 남아 있으면 강제 종료
+  i=0
+  while [ $i -lt 10 ] && pgrep -x AppsPad >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
+  pkill -9 -x AppsPad 2>/dev/null
+fi
+exit 0

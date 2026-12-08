@@ -1,0 +1,9 @@
+#!/bin/sh
+# pkg 설치 뒤: 설치 전에 실행 중이던 AppsPad를 그 사용자로 다시 켬 (화면은 띄우지 않고 백그라운드로)
+MARK=/private/tmp/local.appspad.relaunch
+[ -f "$MARK" ] || exit 0
+user=$(cat "$MARK")
+rm -f "$MARK"
+uid=$(id -u "$user" 2>/dev/null) || exit 0
+launchctl asuser "$uid" sudo -u "$user" open -g /Applications/AppsPad.app >/dev/null 2>&1
+exit 0
