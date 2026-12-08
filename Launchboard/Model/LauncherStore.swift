@@ -946,7 +946,9 @@ final class LauncherStore: ObservableObject {
                 }
             }
         }
-        if dir != 0 { clearMerge(); return }
+        // 페이지 방식은 넘기는 동안 자리를 바꾸지 않음. 세로 스크롤은 스크롤되는 동안에도
+        // 손가락 아래 칸으로 계속 옮겨, 놓은 자리에 그대로 들어가게 함 (폴더 만들기만 막음)
+        if dir != 0 { clearMerge(); if !m.vertical { return } }
 
         let probe = CGPoint(x: dragLocation.x, y: dragLocation.y - labelOffset)
         guard let slot = m.slot(at: probe, offset: scrollOffset), !layout.isEmpty else { clearMerge(); return }
@@ -958,7 +960,7 @@ final class LauncherStore: ObservableObject {
         let dist = hypot(probe.x - tc.x, probe.y - (tc.y - labelOffset))
         var draggingApp = false
         if case .app = layout[from] { draggingApp = true }
-        if draggingApp && dist < m.iconSize * 0.42 && (m.vertical || target / m.perPage == currentPage) {
+        if draggingApp && dir == 0 && dist < m.iconSize * 0.42 && (m.vertical || target / m.perPage == currentPage) {
             let tid = layout[target].id
             if mergeCandidateID != tid {
                 clearMerge()
