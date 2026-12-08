@@ -397,6 +397,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // Dock·메뉴 막대를 숨기는 전체 화면에서는 창을 메뉴 막대 위로 올려 덮음.
         // (Dock 실행 표시등을 숨긴 상태에서는 시스템의 메뉴 막대 자동 숨김이 먹지 않아요)
+        // 팝업: 창을 띄우기 전에 내용을 최종 모습으로 미리 그려 두고 투명하게 숨겨 둠.
+        // (띄운 뒤에 그리면 첫 프레임이 늦게 나와 애니메이션 앞부분이 건너뛰어져 끊겨 보임)
+        let popupAppear = !store.shown && store.metrics.compact
+        if popupAppear {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { store.shown = true }
+            window.contentView?.wantsLayer = true
+            window.contentView?.layoutSubtreeIfNeeded()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            window.contentView?.layer?.removeAnimation(forKey: "appear")
+            window.contentView?.layer?.removeAnimation(forKey: "appearFade")
+            window.contentView?.layer?.opacity = 0
+            CATransaction.commit()
+            window.displayIfNeeded()
+        }
         let coverMenuBar = !store.metrics.compact && AppSettings.shared.hideDockWhenOpen
         window.level = coverMenuBar ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : .floating
         bringToFront()
@@ -412,10 +429,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSApp.presentationOptions = AppSettings.shared.presentationOptions
             }
         }
-        if !store.shown {
-            let duration = store.metrics.compact ? GridMetrics.popupAppearDuration : 0.22
-            withAnimation(.easeOut(duration: duration)) { store.shown = true }
+        if popupAppear {
+            // 창이 화면에 올라간 다음 프레임부터 애니메이션을 시작
+            DispatchQueue.main.async { [weak self] in self?.animatePopupAppear() }
+        } else if !store.shown {
+            withAnimation(.easeOut(duration: 0.22)) { store.shown = true }
         }
+    }
+
+    /// 팝업이 macOS 27 앱 보기처럼 약간 크게 시작해 제자리로 줄어들며 나타나게 함
+    private func animatePopupAppear() {
+        guard let view = window.contentView else { return }
+        view.wantsLayer = true
+        guard let layer = view.layer else { return }
+        let b = layer.bounds
+        // 레이어의 기준점과 상관없이 가운데를 중심으로 확대되도록 이동 → 확대 → 되돌림
+        let cx = b.width * (0.5 - layer.anchorPoint.x)
+        let cy = b.height * (0.5 - layer.anchorPoint.y)
+        let s = GridMetrics.popupAppearScale
+        var from = CATransform3DMakeTranslation(cx, cy, 0)
+        from = CATransform3DScale(from, s, s, 1)
+        from = CATransform3DTranslate(from, -cx, -cy, 0)
+
+        // 순정처럼 스프링으로 줄어들어 끝에서 자연스럽게 감속 (튕김 없음)
+        let begin = CACurrentMediaTime() + 1.0 / 60
+        let scale = CASpringAnimation(perceptualDuration: GridMetrics.popupAppearDuration, bounce: 0)
+        scale.keyPath = "transform"
+        scale.fromValue = NSValue(caTransform3D: from)
+        scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        scale.duration = scale.settlingDuration
+        scale.beginTime = begin
+        scale.fillMode = .backwards
+        // 투명도는 조금 더 빨리 채워 처음부터 또렷하게
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = GridMetrics.popupAppearDuration * 0.55
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.beginTime = begin
+        fade.fillMode = .backwards
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = 1
+        layer.removeAnimation(forKey: "appear")
+        layer.removeAnimation(forKey: "appearFade")
+        layer.add(scale, forKey: "appear")
+        layer.add(fade, forKey: "appearFade")
+        CATransaction.commit()
     }
 
     // MARK: 팝업 위치
