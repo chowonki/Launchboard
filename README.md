@@ -4,7 +4,7 @@ macOS 26(Tahoe)에서 사라진 Launchpad를 최대한 비슷하게 다시 만�
 요구 사항: Xcode 16 이상(macOS 26에서는 Xcode 26), 배포 대상 macOS 14+
 
 ## 바로 설치하기
-[Releases](../../releases)에서 최신 `AppsPad.dmg`(또는 `.pkg`, `.zip`)를 내려받아 /Applications에 넣으세요. 서명이 없는 앱이라 처음엔 `xattr -dr com.apple.quarantine /Applications/AppsPad.app`을 한 번 실행해야 해요.
+[Releases](../../releases)에서 최신 `AppsPad.dmg`(또는 `.pkg`, `.zip`)를 내려받아 /Applications에 넣으세요. 1.0.11부터는 Developer ID로 서명하고 Apple 공증을 받은 파일이라 바로 열려요.
 
 ## 실행하기 (Xcode)
 1. `Launchboard.xcodeproj`를 더블클릭해서 엽니다.
@@ -57,3 +57,10 @@ Launchboard/
 ## 설정 바꾸기
 전역 단축키는 설정 창에서 바꿔요. `Support/Config.swift`에서는 열/행 수, 흔들림 민감도(길게 누르는 시간, 드래그 시작 거리, 흔들림 각도·속도)를 바꿀 수 있어요.
 배치 초기화: 빈 곳 우클릭 → 기본 배치로 초기화, 또는 `defaults delete local.appspad`
+
+## 릴리스 (관리자용)
+
+1. 버전을 올리고 `v1.2.3` 형식의 태그를 푸시하면 GitHub Actions가 릴리스를 만들어요(임시 서명본).
+2. 이 Mac에서 `./release-signed.sh 1.2.3`을 실행하면 Actions가 끝나기를 기다린 뒤, 같은 태그의 소스를 Developer ID로 서명·공증한 zip·dmg·pkg로 릴리스 파일을 교체해요.
+   - 필요한 것: 키체인의 Developer ID Application·Installer 인증서, 공증 자격 증명 프로필 `AppsPad`(`xcrun notarytool store-credentials AppsPad --apple-id "Apple ID" --team-id T998ZQDGUB`), `gh` 로그인.
+   - `--no-upload`를 붙이면 만들고 검증만 하고 올리지 않아요(결과물은 `build/signed-<버전>`).
