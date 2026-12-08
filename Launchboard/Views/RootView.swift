@@ -156,7 +156,7 @@ struct MainContent: View {
 
             // 앱 목록 (창을 끌어 옮기는 동안은 접어서 감춤)
             ZStack(alignment: .topLeading) {
-                CategoryChips(store: store, fontSize: m.compact ? 12 : 14)
+                CategoryChips(store: store, fontSize: m.compact ? 13 : 14)
                     .frame(width: m.compact ? m.size.width - 40 : m.gridRect.width)
                     .position(x: m.size.width / 2, y: m.chipsY)
 
