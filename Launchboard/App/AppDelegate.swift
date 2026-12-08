@@ -413,7 +413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if !store.shown {
-            withAnimation(.easeOut(duration: 0.22)) { store.shown = true }
+            let duration = store.metrics.compact ? GridMetrics.popupAppearDuration : 0.22
+            withAnimation(.easeOut(duration: duration)) { store.shown = true }
         }
     }
 

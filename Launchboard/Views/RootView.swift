@@ -92,7 +92,8 @@ struct RootView: View {
             // 창을 끌어 옮기는 동안은 패널을 검색창 쪽으로 접음
             .scaleEffect(x: 1, y: store.movingWindow ? 0.02 : 1, anchor: .top)
             .opacity(store.movingWindow ? 0 : 1)
-            .scaleEffect(popup && !store.shown ? 0.96 : 1)
+            // 팝업은 macOS 27 앱 보기처럼 약 1.12배에서 제자리로 줄어들며 나타남
+            .scaleEffect(popup && !store.shown ? GridMetrics.popupAppearScale : 1)
             .opacity(store.shown ? 1 : 0)
 
             ZStack {
@@ -105,7 +106,7 @@ struct RootView: View {
             }
             .coordinateSpace(name: "root")
             .clipShape(PopupClip(panelTop: panelTop, cornerRadius: popup ? radius : 0))
-            .scaleEffect(store.shown ? 1 : (popup ? 0.96 : 1.07))
+            .scaleEffect(store.shown ? 1 : (popup ? GridMetrics.popupAppearScale : 1.07))
             .opacity(store.shown ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
