@@ -49,6 +49,14 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 앱 목록 맨 위에 고정해 보여 줄 앱 줄
+    @Published var pinnedRow: PinnedRowMode {
+        didSet {
+            guard pinnedRow != oldValue else { return }
+            UserDefaults.standard.set(pinnedRow.rawValue, forKey: "pinnedRow")
+        }
+    }
+
     /// 앱 목록 넘기는 방식: false = 페이지(좌우로 넘김), true = 세로 스크롤 (macOS 27 앱 보기처럼)
     @Published var verticalScroll: Bool {
         didSet {
@@ -87,6 +95,7 @@ final class AppSettings: ObservableObject {
         hideDockWhenOpen = UserDefaults.standard.object(forKey: "hideDockWhenOpen") as? Bool ?? true
         popupMode = UserDefaults.standard.bool(forKey: "popupMode")
         verticalScroll = UserDefaults.standard.bool(forKey: "verticalScroll")
+        pinnedRow = PinnedRowMode(rawValue: UserDefaults.standard.string(forKey: "pinnedRow") ?? "") ?? .off
 
         // Migrate former defaults once; preserve other custom shortcuts.
         let migrationKey = "hotKey.controlShiftAMigrated"
@@ -254,5 +263,18 @@ final class AppSettings: ObservableObject {
         return event.eventID == AEEventID(kAEOpenApplication)
             && event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
                 == OSType(keyAELaunchedAsLogInItem)
+    }
+}
+
+/// 앱 목록 맨 위 고정 줄에 보여 줄 앱
+enum PinnedRowMode: String, CaseIterable, Identifiable {
+    case off, recent, frequent
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "끔"
+        case .recent: return "최근 사용"
+        case .frequent: return "자주 사용"
+        }
     }
 }

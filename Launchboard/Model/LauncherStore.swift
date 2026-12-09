@@ -37,6 +37,9 @@ final class LauncherStore: ObservableObject {
     @Published private(set) var apps: [String: AppInfo] = [:]
     @Published var layout: [LaunchItem] = []
     @Published private(set) var searchResults: [AppInfo] = []
+    /// 맨 위 고정 줄에 보여 줄 앱 (최근 사용 또는 자주 사용)
+    @Published private(set) var pinnedApps: [AppInfo] = []
+    private var pinnedToken = 0
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
@@ -251,8 +254,58 @@ final class LauncherStore: ObservableObject {
         availableCategories = AppCategory.allCases.filter { used.contains($0) }
         if let selected = selectedCategory, !used.contains(selected) { selectedCategory = nil }
         updateSearchResults()
+        refreshPinned()
         if currentPage > pageCount - 1 { currentPage = pageCount - 1 }
         if metrics.vertical { scrollOffset = clampedScroll(scrollOffset) }
+    }
+
+    /// 고정 줄의 앱을 macOS Spotlight 사용 기록(마지막 사용일, 최근 사용한 날 수)으로 고름.
+    /// Dock이나 Finder로 연 앱도 기록되므로 AppsPad에서 연 앱만 세는 것보다 정확함
+    func refreshPinned() {
+        let mode = AppSettings.shared.pinnedRow
+        guard mode != .off else { pinnedApps = []; return }
+        pinnedToken += 1
+        let token = pinnedToken
+        // 다른 위치에 있는 AppsPad 자신은 빼고 고름
+        let selfID = Bundle.main.bundleIdentifier
+        let candidates = apps.values.filter { Bundle(path: $0.path)?.bundleIdentifier != selfID }
+        let limit = metrics.cols
+        DispatchQueue.global(qos: .userInitiated).async {
+            let monthAgo = Date().addingTimeInterval(-30 * 86400)
+            var scored: [(app: AppInfo, key: [Double])] = []
+            for app in candidates {
+                guard let item = MDItemCreateWithURL(nil, URL(fileURLWithPath: app.path) as CFURL) else { continue }
+                let last = MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date
+                switch mode {
+                case .recent:
+                    if let last { scored.append((app, [last.timeIntervalSinceReferenceDate])) }
+                case .frequent:
+                    let days = (MDItemCopyAttribute(item, "kMDItemUsedDates" as CFString) as? [Date] ?? [])
+                        .filter { $0 >= monthAgo }.count
+                    let uses = (MDItemCopyAttribute(item, "kMDItemUseCount" as CFString) as? NSNumber)?.doubleValue ?? 0
+                    if days > 0 || uses > 0 {
+                        // 최근 30일 중 쓴 날 수 → 전체 사용 횟수 → 마지막 사용일 순
+                        scored.append((app, [Double(days), uses, last?.timeIntervalSinceReferenceDate ?? 0]))
+                    }
+                case .off:
+                    break
+                }
+            }
+            let picked = scored.sorted { $0.key.lexicographicallyPrecedes($1.key, by: >) }.prefix(limit).map(\.app)
+            DispatchQueue.main.async {
+                guard token == self.pinnedToken else { return }
+                if picked != self.pinnedApps { self.pinnedApps = picked }
+            }
+        }
+    }
+
+    /// 고정 줄의 앱 클릭
+    func activatePinned(_ path: String) {
+        if editing {
+            withAnimation { editing = false }
+        } else {
+            launch(path)
+        }
     }
 
     private func migrateLegacySiri(to modern: String) {
@@ -702,8 +755,7 @@ final class LauncherStore: ObservableObject {
     func backgroundClicked() {
         if editing {
             withAnimation { editing = false }
-        } else if !metrics.compact {
-            // 팝업 모드에서는 패널 바깥을 눌러야 닫힘
+        } else {
             onDismiss?()
         }
     }

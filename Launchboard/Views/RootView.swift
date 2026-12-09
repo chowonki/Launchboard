@@ -132,6 +132,10 @@ struct MainContent: View {
                     .frame(width: m.compact ? m.size.width - 40 : m.gridRect.width)
                     .position(x: m.size.width / 2, y: m.chipsY)
 
+                if m.pinned {
+                    PinnedRow(store: store)
+                }
+
                 // 앱 격자: 별도 레이어에 올려 페이지 넘김·스크롤을 Core Animation(120Hz)으로 움직임
                 GridHost(store: store, metrics: m,
                          itemCount: store.isFiltering ? store.searchResults.count : store.layout.count)
@@ -315,5 +319,61 @@ struct PageDots: View {
             }
         }
         .opacity(count > 1 ? 1 : 0)
+    }
+}
+
+/// 앱 목록 맨 위에 고정한 최근·자주 사용 앱 줄. 페이지를 넘기거나 스크롤해도 그대로 있음
+struct PinnedRow: View {
+    @ObservedObject var store: LauncherStore
+
+    var body: some View {
+        let m = store.metrics
+        let apps = Array(store.pinnedApps.prefix(m.cols))
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(apps.enumerated()), id: \.element.id) { i, app in
+                PinnedItemView(store: store, app: app, iconSize: m.iconSize, width: m.cellW)
+                    .position(x: m.gridRect.minX + (CGFloat(i) + 0.5) * m.cellW, y: m.pinnedY)
+            }
+            // 고정 줄과 앱 목록 사이 구분선
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(width: m.gridRect.width - m.cellW * 0.3, height: 1)
+                .position(x: m.gridRect.midX, y: m.gridRect.minY - 2)
+                .allowsHitTesting(false)
+        }
+        .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.2), value: apps.map(\.id))
+    }
+}
+
+struct PinnedItemView: View {
+    @ObservedObject var store: LauncherStore
+    let app: AppInfo
+    let iconSize: CGFloat
+    let width: CGFloat
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(nsImage: store.icon(for: app.path))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: iconSize, height: iconSize)
+            Text(app.name)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: width - 8)
+                .shadow(color: Color.black.opacity(0.45), radius: 2, y: 1)
+        }
+        .frame(width: width, height: iconSize + labelOffset * 2)
+        .contentShape(Rectangle())
+        .onTapGesture { store.activatePinned(app.path) }
+        .contextMenu {
+            Button("열기") { store.launch(app.path) }
+            Button("Finder에서 보기") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)])
+            }
+        }
     }
 }

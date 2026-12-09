@@ -354,7 +354,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 bottom: hideDock ? 0 : visible.minY - full.minY,
                                 trailing: hideDock ? 0 : full.maxX - visible.maxX)
         return GridMetrics(size: full.size, insets: insets,
-                           vertical: AppSettings.shared.verticalScroll)
+                           vertical: AppSettings.shared.verticalScroll,
+                           pinned: AppSettings.shared.pinnedRow != .off)
     }
 
     func show() {
@@ -380,7 +381,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 window.setFrame(NSRect(origin: origin, size: size)
                                     .insetBy(dx: -margin, dy: -margin), display: false)
-                m = GridMetrics(size: size, compact: true, vertical: AppSettings.shared.verticalScroll)
+                m = GridMetrics(size: size, compact: true, vertical: AppSettings.shared.verticalScroll,
+                                pinned: AppSettings.shared.pinnedRow != .off)
             } else {
                 window.setFrame(screen.frame, display: false)
                 m = metrics(for: screen)

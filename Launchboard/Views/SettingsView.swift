@@ -28,11 +28,18 @@ struct SettingsView: View {
                     Text("세로 스크롤").tag(true)
                 }
                 .pickerStyle(.segmented)
+                Picker("맨 위 고정 줄", selection: $settings.pinnedRow) {
+                    ForEach(PinnedRowMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
                 LabeledContent("전체 화면 ↔ 팝업 전환", value: "⌃ ⌘ F")
                 Text("페이지는 예전 Launchpad처럼 좌우로 한 화면씩 넘기고, 세로 스크롤은 macOS 27 앱 보기처럼 위아래로 이어서 스크롤해요. 다음에 열 때부터 적용돼요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("팝업은 macOS Tahoe의 앱 보기처럼 화면 가운데 작은 패널로 열려요. 패널 바깥을 누르거나 Esc를 누르면 닫혀요.")
+                Text("맨 위 고정 줄은 최근에 쓴 앱이나 최근 한 달 동안 자주 쓴 앱을 앱 목록 위에 한 줄로 보여 줘요. Dock이나 Finder로 연 앱도 macOS 사용 기록으로 함께 세요.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("팝업은 macOS Tahoe의 앱 보기처럼 화면 가운데 작은 패널로 열려요. 빈 곳이나 패널 바깥을 누르거나 Esc를 누르면 닫혀요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

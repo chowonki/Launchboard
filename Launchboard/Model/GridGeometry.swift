@@ -18,14 +18,18 @@ struct GridMetrics: Equatable {
     /// 세로 스크롤 방식: 페이지 없이 모든 줄을 위아래로 이어 배치하고,
     /// 스크롤 양(scrollOffset, 아래로 내릴수록 음수)만큼 위로 올려 그림
     var vertical: Bool
+    /// 맨 위에 최근·자주 사용 앱 줄을 고정해 둠 (격자는 그 아래 한 줄부터)
+    var pinned: Bool
 
     init(size: CGSize = CGSize(width: 1440, height: 900), insets: EdgeInsets = EdgeInsets(),
-         compact: Bool = false, vertical: Bool = false) {
+         compact: Bool = false, vertical: Bool = false, pinned: Bool = false) {
         self.size = size
         self.insets = insets
         self.compact = compact
         self.vertical = vertical
-        self.rows = compact ? 4 : Config.rows
+        self.pinned = pinned
+        // 고정 줄이 있으면 창 크기는 그대로 두고 격자를 한 줄 줄임 (칸 크기는 그대로)
+        self.rows = (compact ? 4 : Config.rows) - (pinned ? 1 : 0)
     }
 
     /// 팝업 패널의 모서리 반경
@@ -60,7 +64,19 @@ struct GridMetrics: Equatable {
 
     var perPage: Int { cols * rows }
 
+    /// 고정 줄이 있으면 그 줄의 높이 (격자 한 칸 높이와 같음)
+    private var pinnedRowH: CGFloat { pinned ? baseGridRect.height / CGFloat(rows + 1) : 0 }
+    /// 고정 줄 가운데 높이
+    var pinnedY: CGFloat { baseGridRect.minY + pinnedRowH / 2 }
+
     var gridRect: CGRect {
+        let base = baseGridRect
+        let h = pinnedRowH
+        return CGRect(x: base.minX, y: base.minY + h, width: base.width, height: base.height - h)
+    }
+
+    /// 고정 줄을 포함한 앱 영역
+    private var baseGridRect: CGRect {
         if compact {
             let top: CGFloat = panelTop + 48, bottom: CGFloat = 44, side: CGFloat = 28
             return CGRect(x: side, y: top,
