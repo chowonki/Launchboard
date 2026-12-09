@@ -8,8 +8,16 @@ import SwiftUI
 
 struct FolderOverlay: View {
     @ObservedObject var store: LauncherStore
+    /// 폴더 안에서 끌던 아이콘 위치
+    @ObservedObject private var motion: MotionState
     let folder: Folder
     @State private var name = ""
+
+    init(store: LauncherStore, folder: Folder) {
+        self.store = store
+        self.motion = store.motion
+        self.folder = folder
+    }
 
     var body: some View {
         let m = store.metrics

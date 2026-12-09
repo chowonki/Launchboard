@@ -8,10 +8,17 @@ import SwiftUI
 
 struct SearchGrid: View {
     @ObservedObject var store: LauncherStore
+    @ObservedObject private var motion: MotionState
+
+    init(store: LauncherStore) {
+        self.store = store
+        self.motion = store.motion
+    }
 
     var body: some View {
         let m = store.metrics
         let entries = store.visibleSearchEntries()
+        let shift = store.gridShift
         ZStack(alignment: .topLeading) {
             if store.searchResults.isEmpty {
                 // 카테고리 칩은 앱이 있는 것만 나오므로, 비는 경우는 검색 결과가 없을 때뿐
@@ -20,11 +27,16 @@ struct SearchGrid: View {
                     .foregroundStyle(Color.white.opacity(0.6))
                     .position(x: m.size.width / 2, y: m.size.height / 2)
             }
-            ForEach(entries) { entry in
-                SearchItemView(store: store, app: entry.app, iconSize: m.iconSize, width: m.cellW,
-                               selected: store.isSearching && entry.index == store.searchSelection)
-                    .position(m.center(index: entry.index, currentPage: store.currentPage, offset: store.scrollOffset))
+            // 스크롤·페이지 넘김은 결과 전체를 한 번에 옮김
+            ZStack(alignment: .topLeading) {
+                ForEach(entries) { entry in
+                    SearchItemView(store: store, app: entry.app, iconSize: m.iconSize, width: m.cellW,
+                                   selected: store.isSearching && entry.index == store.searchSelection)
+                        .position(m.center(index: entry.index, currentPage: 0, offset: 0))
+                }
             }
+            .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
+            .offset(shift)
         }
         .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
     }

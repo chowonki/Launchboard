@@ -8,10 +8,18 @@ import SwiftUI
 
 struct AppGrid: View {
     @ObservedObject var store: LauncherStore
+    /// 스크롤·페이지·끌기 위치. 이 값이 바뀌면 이 격자만 다시 계산하고 아이콘 뷰는 그대로 둠
+    @ObservedObject private var motion: MotionState
+
+    init(store: LauncherStore) {
+        self.store = store
+        self.motion = store.motion
+    }
 
     var body: some View {
         let m = store.metrics
         let entries = store.visibleGridEntries()
+        let shift = store.gridShift
         TimelineView(.animation(minimumInterval: nil, paused: !store.wiggling)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack(alignment: .topLeading) {
@@ -25,6 +33,8 @@ struct AppGrid: View {
                 }
             }
             .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
+            // 스크롤·페이지 넘김은 아이콘마다가 아니라 격자 전체를 한 번에 옮김
+            .offset(shift)
         }
     }
 

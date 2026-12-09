@@ -6,10 +6,23 @@
 import AppKit
 import SwiftUI
 
+// MARK: - 움직임 상태
+
+/// 스크롤·페이지·끌기 위치처럼 매 프레임 바뀌는 값.
+/// 스토어와 따로 두어, 이 값이 바뀔 때 아이콘 뷰 전체가 다시 그려지지 않게 함
+/// (격자는 통째로 옮기고 끌던 아이콘만 따라 움직여서 ProMotion 120Hz에서도 끊기지 않게)
+@MainActor
+final class MotionState: ObservableObject {
+    @Published var page = 0
+    @Published var offset: CGFloat = 0
+    @Published var dragLocation: CGPoint = .zero
+}
+
 // MARK: - 상태 저장소
 
 @MainActor
 final class LauncherStore: ObservableObject {
+    let motion = MotionState()
     @Published private(set) var apps: [String: AppInfo] = [:]
     @Published var layout: [LaunchItem] = []
     @Published private(set) var searchResults: [AppInfo] = []
@@ -31,8 +44,14 @@ final class LauncherStore: ObservableObject {
     @Published private(set) var availableCategories: [AppCategory] = []
     private var categoryCache: [String: AppCategory] = [:]
     @Published var searchSelection = 0
-    @Published var currentPage = 0
-    @Published var scrollOffset: CGFloat = 0
+    var currentPage: Int {
+        get { motion.page }
+        set { motion.page = newValue }
+    }
+    var scrollOffset: CGFloat {
+        get { motion.offset }
+        set { motion.offset = newValue }
+    }
     @Published var metrics = GridMetrics()
     @Published var openFolderID: UUID?
     @Published var editing = false
@@ -43,7 +62,10 @@ final class LauncherStore: ObservableObject {
 
     // 메인 격자 드래그
     @Published var draggingID: String?
-    @Published var dragLocation: CGPoint = .zero
+    var dragLocation: CGPoint {
+        get { motion.dragLocation }
+        set { motion.dragLocation = newValue }
+    }
     @Published var mergeTargetID: String?
     // 폴더 안 드래그
     @Published var folderDragPath: String?
@@ -439,9 +461,20 @@ final class LauncherStore: ObservableObject {
         }
     }
 
+    /// 격자를 통째로 옮기는 양 (페이지 방식: 가로, 세로 스크롤: 세로)
+    var gridShift: CGSize {
+        metrics.vertical
+            ? CGSize(width: 0, height: scrollOffset)
+            : CGSize(width: -CGFloat(currentPage) * metrics.size.width + scrollOffset, height: 0)
+    }
+
+    /// 통째로 옮기기 전 격자 안에서의 위치. 끌던 아이콘은 화면의 커서 자리에 오도록 옮김 양을 빼서 둠
     func position(for entry: GridEntry) -> CGPoint {
-        if entry.item.id == draggingID { return dragLocation }
-        return metrics.center(index: entry.index, currentPage: currentPage, offset: scrollOffset)
+        if entry.item.id == draggingID {
+            let shift = gridShift
+            return CGPoint(x: dragLocation.x - shift.width, y: dragLocation.y - shift.height)
+        }
+        return metrics.center(index: entry.index, currentPage: 0, offset: 0)
     }
 
     /// 현재 페이지와 양옆 페이지만 그립니다

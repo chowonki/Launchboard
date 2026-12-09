@@ -340,6 +340,12 @@ struct ScrollClipMask: View {
 /// 세로 스크롤 위치를 보여 주는 오른쪽의 가는 막대
 struct ScrollIndicator: View {
     @ObservedObject var store: LauncherStore
+    @ObservedObject private var motion: MotionState
+
+    init(store: LauncherStore) {
+        self.store = store
+        self.motion = store.motion
+    }
 
     var body: some View {
         if let info = store.scrollIndicator {
@@ -359,6 +365,12 @@ struct ScrollIndicator: View {
 
 struct PageDots: View {
     @ObservedObject var store: LauncherStore
+    @ObservedObject private var motion: MotionState
+
+    init(store: LauncherStore) {
+        self.store = store
+        self.motion = store.motion
+    }
     var body: some View {
         let count = store.displayPageCount
         HStack(spacing: 2) {

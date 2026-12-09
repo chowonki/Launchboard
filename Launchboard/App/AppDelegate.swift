@@ -479,6 +479,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fade.beginTime = begin
         fade.fillMode = .backwards
 
+        // ProMotion 화면에서는 120Hz로 그리도록 요청 (60Hz 화면에서는 그 화면 주사율로)
+        let frameRate = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        scale.preferredFrameRateRange = frameRate
+        fade.preferredFrameRateRange = frameRate
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.opacity = 1
