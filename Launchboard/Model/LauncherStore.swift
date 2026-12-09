@@ -14,8 +14,19 @@ import SwiftUI
 @MainActor
 final class MotionState: ObservableObject {
     @Published var page = 0
-    @Published var offset: CGFloat = 0
     @Published var dragLocation: CGPoint = .zero
+    /// 그릴 범위 (페이지 방식: 페이지 번호, 세로 스크롤: 줄 번호). 이 값이 바뀔 때만 격자를 다시 계산
+    @Published var span: ClosedRange<Int> = -1...1
+    /// 스크롤 양. SwiftUI를 거치지 않고 onShift로 격자 레이어를 바로 옮김(Core Animation → 120Hz)
+    var offset: CGFloat = 0
+    /// 격자 레이어를 옮기는 곳 (옮길 양, 스프링 애니메이션이면 그 값)
+    var onShift: ((CGSize, ShiftSpring?) -> Void)?
+}
+
+/// 격자 레이어를 옮길 때 쓰는 스프링 (SwiftUI spring(response:dampingFraction:)과 같은 뜻)
+struct ShiftSpring {
+    let response: Double
+    let damping: Double
 }
 
 // MARK: - 상태 저장소
@@ -46,13 +57,99 @@ final class LauncherStore: ObservableObject {
     @Published var searchSelection = 0
     var currentPage: Int {
         get { motion.page }
-        set { motion.page = newValue }
+        set {
+            if motion.page != newValue { motion.page = newValue }
+            shiftChanged()
+        }
     }
     var scrollOffset: CGFloat {
         get { motion.offset }
-        set { motion.offset = newValue }
+        set {
+            motion.offset = newValue
+            shiftChanged()
+        }
     }
-    @Published var metrics = GridMetrics()
+    private var shiftBatch = 0
+    private var pendingSpring: ShiftSpring?
+    private var shiftGeneration = 0
+
+    /// 페이지·스크롤이 바뀌면 그릴 범위를 맞추고 격자 레이어를 옮김
+    private func shiftChanged() {
+        guard shiftBatch == 0 else { return }
+        refreshSpan(keepPrevious: pendingSpring != nil)
+        shiftGeneration += 1
+        motion.onShift?(gridShift, pendingSpring)
+    }
+
+    /// body 안의 페이지·스크롤 변경을 한 번의 스프링 애니메이션으로 옮김
+    private func animateShift(_ spring: ShiftSpring, _ body: () -> Void) {
+        shiftBatch += 1
+        body()
+        shiftBatch -= 1
+        pendingSpring = spring
+        shiftChanged()
+        pendingSpring = nil
+    }
+
+    /// 격자 레이어 애니메이션이 끝나면 지나온 페이지는 그리지 않음
+    func shiftSettled() {
+        refreshSpan(keepPrevious: false)
+    }
+
+    private func computeSpan() -> ClosedRange<Int> {
+        let m = metrics
+        if m.vertical {
+            let firstRow = Int(max(0, -scrollOffset) / max(1, m.cellH))
+            let step = max(1, m.rows / 2)
+            let base = firstRow / step * step
+            return (base - m.rows)...(base + m.rows * 2 + step)
+        }
+        return (currentPage - 1)...(currentPage + 1)
+    }
+
+    /// 애니메이션 중에는 출발 범위도 남겨 둬서, 여러 페이지를 건너뛸 때도 빠져나가는 페이지가 보이게 함
+    private func refreshSpan(keepPrevious: Bool) {
+        var s = computeSpan()
+        if keepPrevious {
+            s = min(s.lowerBound, motion.span.lowerBound)...max(s.upperBound, motion.span.upperBound)
+        }
+        if s != motion.span { motion.span = s }
+    }
+
+    /// 격자 레이어 안 좌표 → 화면(root) 좌표
+    func gridToRoot(_ p: CGPoint) -> CGPoint {
+        let s = gridShift
+        return CGPoint(x: p.x + s.width, y: p.y + s.height)
+    }
+
+    /// 격자 레이어 안 좌표(p)가 앱 칸 위인지. 아니면 클릭이 뒤의 빈 곳으로 가게 함
+    func gridHits(_ p: CGPoint) -> Bool {
+        let m = metrics
+        let count = isFiltering ? searchResults.count : layout.count
+        guard count > 0, m.cellW > 0, m.cellH > 0 else { return false }
+        let root = gridToRoot(p)
+        let index: Int
+        if m.vertical {
+            guard m.scrollClip.contains(root), p.x >= m.gridRect.minX, p.x < m.gridRect.maxX,
+                  p.y >= m.gridRect.minY else { return false }
+            let col = Int((p.x - m.gridRect.minX) / m.cellW)
+            let row = Int((p.y - m.gridRect.minY) / m.cellH)
+            index = row * m.cols + col
+        } else {
+            guard m.size.width > 0, p.x >= 0 else { return false }
+            let page = Int(p.x / m.size.width)
+            let local = CGPoint(x: p.x - CGFloat(page) * m.size.width, y: p.y)
+            guard let slot = m.slot(at: local) else { return false }
+            index = page * m.perPage + slot
+        }
+        guard index >= 0, index < count else { return false }
+        let c = m.center(index: index, currentPage: 0, offset: 0)
+        return abs(p.x - c.x) <= m.cellW / 2 && abs(p.y - c.y) <= m.iconSize / 2 + labelOffset + 4
+    }
+
+    @Published var metrics = GridMetrics() {
+        didSet { refreshSpan(keepPrevious: false) }
+    }
     @Published var openFolderID: UUID?
     @Published var editing = false
     @Published var shown = false
@@ -491,16 +588,12 @@ final class LauncherStore: ObservableObject {
     }
 
     /// 그릴 칸 범위. 페이지 방식은 현재 페이지와 양옆, 세로 스크롤은 보이는 줄과 위아래 한 화면씩
+    /// (motion.span을 따르므로 스크롤할 때마다가 아니라 범위가 바뀔 때만 다시 계산됨)
     private func visibleRange(count: Int) -> (Int, Int) {
         let m = metrics
-        if m.vertical {
-            let firstRow = Int(max(0, -scrollOffset) / m.cellH)
-            let lo = max(0, (firstRow - m.rows) * m.cols)
-            let hi = min(count, (firstRow + m.rows * 2 + 1) * m.cols)
-            return (lo, hi)
-        }
-        let per = m.perPage
-        return (max(0, (currentPage - 1) * per), min(count, (currentPage + 2) * per))
+        let span = motion.span
+        let unit = m.vertical ? m.cols : m.perPage
+        return (min(count, max(0, span.lowerBound * unit)), min(count, max(0, (span.upperBound + 1) * unit)))
     }
 
     func visibleSearchEntries() -> [SearchEntry] {
@@ -683,7 +776,7 @@ final class LauncherStore: ObservableObject {
     func scrollTo(_ value: CGFloat, animated: Bool = true) {
         let target = clampedScroll(value)
         if animated {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { scrollOffset = target }
+            animateShift(ShiftSpring(response: 0.35, damping: 0.9)) { scrollOffset = target }
         } else {
             scrollOffset = target
         }
@@ -703,12 +796,12 @@ final class LauncherStore: ObservableObject {
     }
 
     /// 세로 스크롤 표시줄: (보이는 비율, 위치 0~1). 내릴 게 없으면 nil
-    var scrollIndicator: (fraction: CGFloat, position: CGFloat)? {
+    func scrollIndicator(offset: CGFloat) -> (fraction: CGFloat, position: CGFloat)? {
         guard metrics.vertical else { return nil }
         let maxS = maxScroll
         guard maxS > 1 else { return nil }
         let visible = metrics.scrollClip.height
-        return (visible / (visible + maxS), min(1, max(0, -scrollOffset / maxS)))
+        return (visible / (visible + maxS), min(1, max(0, -offset / maxS)))
     }
 
     // MARK: 페이지
@@ -717,7 +810,7 @@ final class LauncherStore: ObservableObject {
         if metrics.vertical { currentPage = 0; return }
         let maxPage = draggingID != nil ? pageCount : pageCount - 1
         let target = min(max(0, page), maxPage)
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+        animateShift(ShiftSpring(response: 0.38, damping: 0.86)) {
             currentPage = target
             scrollOffset = 0
         }

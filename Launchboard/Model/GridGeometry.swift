@@ -30,6 +30,9 @@ struct GridMetrics: Equatable {
 
     /// 팝업 패널의 모서리 반경
     static let popupCornerRadius: CGFloat = 36
+    /// 유리 재질 위에 까는 어두운 막의 진하기 (팝업 패널 / 전체 화면)
+    static let panelDim: Double = 0.3
+    static let fullScreenDim: Double = 0.3
     /// 팝업이 나타날 때 시작 배율과 걸리는 시간 (macOS 27 앱 보기 녹화 실측: 약 1.12배에서 0.12초 동안 줄어듦)
     static let popupAppearScale: CGFloat = 1.12
     static let popupAppearDuration: Double = 0.2

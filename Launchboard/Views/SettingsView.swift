@@ -23,19 +23,6 @@ struct SettingsView: View {
                     Text("팝업").tag(true)
                 }
                 .pickerStyle(.segmented)
-                if WindowBlur.isAvailable {
-                    LabeledContent("배경 블러 강도") {
-                        Slider(value: settings.popupMode ? $settings.popupBlurRadius : $settings.fullScreenBlurRadius,
-                               in: AppSettings.popupBlurRange) {
-                            EmptyView()
-                        } minimumValueLabel: {
-                            Text("약하게").font(.caption)
-                        } maximumValueLabel: {
-                            Text("강하게").font(.caption)
-                        }
-                        .frame(width: 240)
-                    }
-                }
                 Picker("앱 목록 넘기기", selection: $settings.verticalScroll) {
                     Text("페이지").tag(false)
                     Text("세로 스크롤").tag(true)
@@ -43,9 +30,6 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
                 LabeledContent("전체 화면 ↔ 팝업 전환", value: "⌃ ⌘ F")
                 Text("페이지는 예전 Launchpad처럼 좌우로 한 화면씩 넘기고, 세로 스크롤은 macOS 27 앱 보기처럼 위아래로 이어서 스크롤해요. 다음에 열 때부터 적용돼요.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("블러 강도는 전체 화면과 팝업이 따로 기억돼요. 지금 고른 모양의 값을 조절해요.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text("팝업은 macOS Tahoe의 앱 보기처럼 화면 가운데 작은 패널로 열려요. 패널 바깥을 누르거나 Esc를 누르면 닫혀요.")

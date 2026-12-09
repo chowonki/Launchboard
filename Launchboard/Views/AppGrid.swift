@@ -8,7 +8,7 @@ import SwiftUI
 
 struct AppGrid: View {
     @ObservedObject var store: LauncherStore
-    /// 스크롤·페이지·끌기 위치. 이 값이 바뀌면 이 격자만 다시 계산하고 아이콘 뷰는 그대로 둠
+    /// 그릴 범위·끌기 위치. 스크롤·페이지 넘김 자체는 격자 레이어를 옮기므로 여기를 다시 계산하지 않음
     @ObservedObject private var motion: MotionState
 
     init(store: LauncherStore) {
@@ -19,7 +19,6 @@ struct AppGrid: View {
     var body: some View {
         let m = store.metrics
         let entries = store.visibleGridEntries()
-        let shift = store.gridShift
         TimelineView(.animation(minimumInterval: nil, paused: !store.wiggling)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack(alignment: .topLeading) {
@@ -27,20 +26,46 @@ struct AppGrid: View {
                     let isDragged = store.draggingID == entry.item.id
                     GridItemView(store: store, item: entry.item, iconSize: m.iconSize, width: m.cellW)
                         .rotationEffect(.degrees(wiggleAngle(t: t, index: entry.index, active: store.wiggling && !isDragged)))
+                        // 끄는 동안은 격자 밖(DragGhost)에 그려서 페이지가 넘어가도 커서 아래에 있게 함.
+                        // 놓는 순간 바로 보이며 그 자리에서 제 칸으로 미끄러져 들어감
+                        .opacity(isDragged ? 0.001 : 1)
+                        .animation(nil, value: isDragged)
                         .scaleEffect(isDragged ? 1.12 : 1)
                         .position(store.position(for: entry))
                         .zIndex(isDragged ? 10 : 0)
+                        // 페이지를 넘길 때 화면 밖에서 들어오고 빠지는 아이콘에 나타남·사라짐 애니메이션을 붙이지 않음
+                        .transition(.identity)
                 }
             }
             .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
-            // 스크롤·페이지 넘김은 아이콘마다가 아니라 격자 전체를 한 번에 옮김
-            .offset(shift)
         }
     }
 
     private func wiggleAngle(t: Double, index: Int, active: Bool) -> Double {
         guard active else { return 0 }
         return wiggleRotation(time: t, index: index)
+    }
+}
+
+/// 끌고 있는 아이콘. 격자 레이어 밖에 그려서 페이지가 넘어가는 동안에도 커서를 따라감
+struct DragGhost: View {
+    @ObservedObject var store: LauncherStore
+    @ObservedObject private var motion: MotionState
+
+    init(store: LauncherStore) {
+        self.store = store
+        self.motion = store.motion
+    }
+
+    var body: some View {
+        let m = store.metrics
+        if let id = store.draggingID, let item = store.layout.first(where: { $0.id == id }) {
+            GridItemView(store: store, item: item, iconSize: m.iconSize, width: m.cellW)
+                .scaleEffect(1.12)
+                .position(motion.dragLocation)
+                .allowsHitTesting(false)
+                .transition(.asymmetric(insertion: .scale(scale: 1 / 1.12), removal: .identity))
+        }
     }
 }
 
@@ -75,9 +100,11 @@ struct GridItemView: View {
                 .onEnded { _ in store.enterEditing() }
         )
         .gesture(
-            DragGesture(minimumDistance: Config.dragThreshold, coordinateSpace: .named("root"))
+            DragGesture(minimumDistance: Config.dragThreshold, coordinateSpace: .named("grid"))
                 .onChanged { value in
-                    store.dragChanged(id: item.id, location: value.location, start: value.startLocation)
+                    // 격자 레이어 안 좌표를 화면 좌표로 바꿔 넘김
+                    store.dragChanged(id: item.id, location: store.gridToRoot(value.location),
+                                      start: store.gridToRoot(value.startLocation))
                 }
                 .onEnded { _ in store.dragEnded() }
         )

@@ -18,25 +18,14 @@ struct SearchGrid: View {
     var body: some View {
         let m = store.metrics
         let entries = store.visibleSearchEntries()
-        let shift = store.gridShift
+        // 스크롤·페이지 넘김은 격자 레이어를 통째로 옮김 (GridHost)
         ZStack(alignment: .topLeading) {
-            if store.searchResults.isEmpty {
-                // 카테고리 칩은 앱이 있는 것만 나오므로, 비는 경우는 검색 결과가 없을 때뿐
-                Text("결과 없음")
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.6))
-                    .position(x: m.size.width / 2, y: m.size.height / 2)
+            ForEach(entries) { entry in
+                SearchItemView(store: store, app: entry.app, iconSize: m.iconSize, width: m.cellW,
+                               selected: store.isSearching && entry.index == store.searchSelection)
+                    .position(m.center(index: entry.index, currentPage: 0, offset: 0))
+                    .transition(.identity)
             }
-            // 스크롤·페이지 넘김은 결과 전체를 한 번에 옮김
-            ZStack(alignment: .topLeading) {
-                ForEach(entries) { entry in
-                    SearchItemView(store: store, app: entry.app, iconSize: m.iconSize, width: m.cellW,
-                                   selected: store.isSearching && entry.index == store.searchSelection)
-                        .position(m.center(index: entry.index, currentPage: 0, offset: 0))
-                }
-            }
-            .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
-            .offset(shift)
         }
         .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
     }

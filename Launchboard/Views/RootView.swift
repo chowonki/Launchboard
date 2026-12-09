@@ -7,11 +7,10 @@ import AppKit
 import SwiftUI
 
 struct BlurBackground: NSViewRepresentable {
-    /// 0보다 크면 팝업 패널용: 모서리를 둥글게 잘라내고, 가능하면 Liquid Glass를 씀
+    /// 0보다 크면 팝업 패널용: 모서리를 둥글게 잘라냄
     var cornerRadius: CGFloat = 0
 
     func makeNSView(context: Context) -> NSView {
-        if cornerRadius > 0, let glass = Self.makeGlass(radius: cornerRadius) { return glass }
         let view = NSVisualEffectView()
         view.material = .fullScreenUI
         view.blendingMode = .behindWindow
@@ -22,20 +21,6 @@ struct BlurBackground: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {}
-
-    /// macOS 26(Tahoe) 이상: 뒤 화면이 흐리게 비쳐 보이는 유리 재질
-    private static func makeGlass(radius: CGFloat) -> NSView? {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.style = .regular
-            glass.cornerRadius = radius
-            glass.appearance = NSAppearance(named: .darkAqua)
-            return glass
-        }
-        #endif
-        return nil
-    }
 
     private static func mask(radius: CGFloat) -> NSImage {
         let edge = radius * 2 + 1
@@ -71,20 +56,14 @@ struct RootView: View {
                     // 패널 그림자 (창이 패널보다 여백만큼 커서 그 안에 그려짐)
                     panel.fill(Color.black.opacity(0.01))
                         .shadow(color: Color.black.opacity(0.45), radius: 24, y: 12)
-                    if WindowBlur.isAvailable {
-                        // 블러는 창 자체에 걸려 있고(강도는 설정의 슬라이더), 여기서는 어둡게만 덮음
-                        panel.fill(Color.black.opacity(0.38))
-                    } else {
-                        BlurBackground(cornerRadius: radius)
-                        panel.fill(Color.black.opacity(0.12))
-                    }
+                    // 창 안의 흐림 뷰로 흐림 (윈도 서버의 창 블러를 걸면 창 전체가 60Hz로 합성되고,
+                    // Liquid Glass는 매 프레임 비용이 커서 ProMotion에서 덜 부드러움). 위에 어두운 막을 깖
+                    BlurBackground(cornerRadius: radius)
+                    panel.fill(Color.black.opacity(GridMetrics.panelDim))
                     panel.strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                } else if WindowBlur.isAvailable {
-                    // 블러는 창 자체에 걸려 있고(강도는 설정의 슬라이더), 여기서는 어둡게만 덮음
-                    Color.black.opacity(0.42)
                 } else {
                     BlurBackground()
-                    Color.black.opacity(0.18)
+                    Color.black.opacity(GridMetrics.fullScreenDim)
                 }
             }
             .frame(width: popup ? m.size.width : nil, height: popup ? m.size.height - panelTop : nil)
@@ -153,16 +132,21 @@ struct MainContent: View {
                     .frame(width: m.compact ? m.size.width - 40 : m.gridRect.width)
                     .position(x: m.size.width / 2, y: m.chipsY)
 
-                Group {
-                    if store.isFiltering {
-                        SearchGrid(store: store)
-                    } else {
-                        AppGrid(store: store)
-                    }
-                }
-                .mask { ScrollClipMask(metrics: m) }
+                // 앱 격자: 별도 레이어에 올려 페이지 넘김·스크롤을 Core Animation(120Hz)으로 움직임
+                GridHost(store: store, metrics: m,
+                         itemCount: store.isFiltering ? store.searchResults.count : store.layout.count)
+                    .frame(width: m.size.width, height: m.size.height)
 
-                ScrollIndicator(store: store)
+                if store.isFiltering && store.searchResults.isEmpty {
+                    // 카테고리 칩은 앱이 있는 것만 나오므로, 비는 경우는 검색 결과가 없을 때뿐
+                    Text("결과 없음")
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.6))
+                        .position(x: m.size.width / 2, y: m.size.height / 2)
+                        .allowsHitTesting(false)
+                }
+
+                DragGhost(store: store)
 
                 PageDots(store: store)
                     .position(x: m.size.width / 2, y: m.dotsY)
@@ -180,14 +164,9 @@ struct MainContent: View {
         .onChange(of: store.focusToken) { _, _ in searchFocused = true }
     }
 
-    /// 검색창 바탕 유리. 창 블러를 쓸 수 있으면 그 블러가 비치게 색만 칠함
-    /// (SwiftUI 재질은 그림자 범위까지 사각형으로 칠해져, 그 부분까지 창 블러가 걸려 버림)
-    @ViewBuilder private var searchGlass: some View {
-        if WindowBlur.isAvailable {
-            Capsule().fill(Color.black.opacity(0.22))
-        } else {
-            Capsule().fill(.ultraThinMaterial)
-        }
+    /// 검색창 바탕 유리
+    private var searchGlass: some View {
+        Capsule().fill(.ultraThinMaterial)
     }
 
     private var searchField: some View {
@@ -218,7 +197,7 @@ struct MainContent: View {
                 lineWidth: 1)
         )
         // 그림자는 창 블러가 그 범위까지 사각형으로 번지게 만들어서, 창 블러를 쓸 때는 넣지 않음
-        .shadow(color: Color.black.opacity(WindowBlur.isAvailable ? 0 : 0.25), radius: 10, y: 4)
+        .shadow(color: Color.black.opacity(0.25), radius: 10, y: 4)
         // 팝업: 검색창(아이콘·여백 부분)을 끌어 창을 옮길 수 있음
         .contentShape(Capsule())
         .gesture(
@@ -312,54 +291,6 @@ struct BackgroundMenu: View {
         Button("설정…") { AppDelegate.shared?.openSettings() }
         Divider()
         Button("AppsPad 종료") { NSApp.terminate(nil) }
-    }
-}
-
-/// 세로 스크롤에서 격자를 칩 아래~패널 아래 가장자리로 잘라냄 (위아래 끝은 살짝 흐려지게)
-struct ScrollClipMask: View {
-    let metrics: GridMetrics
-
-    var body: some View {
-        if metrics.vertical {
-            let clip = metrics.scrollClip
-            let fade = min(24, clip.height * 0.1) / clip.height
-            LinearGradient(stops: [.init(color: .clear, location: 0),
-                                   .init(color: .black, location: fade),
-                                   .init(color: .black, location: 1 - fade),
-                                   .init(color: .clear, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(width: clip.width, height: clip.height)
-                .position(x: clip.midX, y: clip.midY)
-                .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
-        } else {
-            Color.black
-        }
-    }
-}
-
-/// 세로 스크롤 위치를 보여 주는 오른쪽의 가는 막대
-struct ScrollIndicator: View {
-    @ObservedObject var store: LauncherStore
-    @ObservedObject private var motion: MotionState
-
-    init(store: LauncherStore) {
-        self.store = store
-        self.motion = store.motion
-    }
-
-    var body: some View {
-        if let info = store.scrollIndicator {
-            let m = store.metrics
-            let clip = m.scrollClip
-            let track = clip.insetBy(dx: 0, dy: 10)
-            let h = max(30, track.height * info.fraction)
-            Capsule()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 5, height: h)
-                .position(x: m.size.width - (m.compact ? 10 : max(m.insets.trailing, 0) + 14),
-                          y: track.minY + h / 2 + (track.height - h) * info.position)
-                .allowsHitTesting(false)
-        }
     }
 }
 
