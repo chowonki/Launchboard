@@ -86,7 +86,7 @@ final class GridHostView: NSView {
         if m.vertical {
             // 세로 스크롤: 칩 아래 ~ 패널 아래 가장자리만 보이고, 위아래 끝은 살짝 흐려짐
             let clip = m.scrollClip
-            let fade = min(24, clip.height * 0.1) / max(1, clip.height)
+            let fade = m.scrollFade / max(1, clip.height)
             fadeMask.frame = clip
             fadeMask.locations = [0, NSNumber(value: Double(fade)), NSNumber(value: Double(1 - fade)), 1]
             if layer?.mask !== fadeMask { layer?.mask = fadeMask }
@@ -150,8 +150,11 @@ final class GridHostView: NSView {
         zeta = min(spring.damping, 0.999)
         springStart = now
         startOffset = CGVector(dx: displayed.x - target.x, dy: displayed.y - target.y)
-        startVelocity = velocity
-        if abs(startOffset.dx) < 0.3 && abs(startOffset.dy) < 0.3 && abs(velocity.dx) < 10 && abs(velocity.dy) < 10 {
+        let v = spring.velocity ?? velocity
+        let cap = spring.maxSpeed
+        startVelocity = CGVector(dx: min(cap, max(-cap, v.dx)), dy: min(cap, max(-cap, v.dy)))
+        if abs(startOffset.dx) < 0.3 && abs(startOffset.dy) < 0.3
+            && abs(startVelocity.dx) < 10 && abs(startVelocity.dy) < 10 {
             finish()
             return
         }

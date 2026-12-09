@@ -27,6 +27,13 @@ final class MotionState: ObservableObject {
 struct ShiftSpring {
     let response: Double
     let damping: Double
+    /// 시작 속도 (옮김 양 기준 pt/초). nil이면 지금 움직이던 속도를 이어받음
+    var velocity: CGVector? = nil
+    /// 시작 속도 상한
+    var maxSpeed: Double = .infinity
+
+    /// 끝에서 튕김: 살짝 넘어갔다가 되돌아옴
+    static let bounce = ShiftSpring(response: 0.42, damping: 0.62)
 }
 
 // MARK: - 상태 저장소
@@ -191,6 +198,14 @@ final class LauncherStore: ObservableObject {
     private var edgeTask: Task<Void, Never>?
     private var edgeDirection = 0
     private var lastWheelFlip = Date.distantPast
+    /// 마지막으로 끝에서 튕긴 시각 (튕기는 동안 남은 관성·휠 입력은 무시)
+    private var bouncedAt = Date.distantPast
+    private var bouncing: Bool { Date().timeIntervalSince(bouncedAt) < 0.5 }
+    /// 이번 트랙패드 제스처(관성 포함)에서 이미 끝에서 튕겼는지
+    private var gestureBounced = false
+    /// 부드러운 휠 스크롤로 끝을 넘어 굴린 양 (저항을 주기 전 값). 0이면 범위 안
+    private var wheelOverscroll: CGFloat = 0
+    private var wheelReleaseWork: DispatchWorkItem?
     private let layoutKey = "layout.v2"
 
     init() {
@@ -834,6 +849,57 @@ final class LauncherStore: ObservableObject {
         }
     }
 
+    /// 끝에서 튕김: 끝 자리로 스프링을 걸되, 바깥쪽 속도(velocity, 스크롤 값 기준 pt/초)를 줘서
+    /// 살짝 넘어갔다가 돌아옴. velocity가 nil이면 지금 움직이던 속도를 그대로 씀 (관성으로 닿았을 때)
+    private func bounceAtEdge(velocity: CGFloat? = nil) {
+        var spring = ShiftSpring.bounce
+        spring.maxSpeed = 2200
+        if let velocity {
+            spring.velocity = metrics.vertical ? CGVector(dx: 0, dy: velocity) : CGVector(dx: velocity, dy: 0)
+        }
+        bouncedAt = Date()
+        animateShift(spring) {
+            scrollOffset = metrics.vertical ? clampedScroll(scrollOffset) : 0
+        }
+    }
+
+    /// 끝(edge)에서 overscroll만큼 넘겼을 때 보여 줄 위치. 넘길수록 점점 덜 늘어남 (macOS 스크롤 뷰와 같은 곡선)
+    private func elasticOffset(edge: CGFloat, overscroll: CGFloat) -> CGFloat {
+        let d = metrics.cellH * 1.2
+        let s = (1 - 1 / (abs(overscroll) * 0.55 / d + 1)) * d
+        return edge + (overscroll < 0 ? -s : s)
+    }
+
+    /// 부드러운 휠 스크롤(제스처 단계 없음): 끝에서 더 굴리면 저항을 주며 늘어나고, 굴리기를 멈추면 되돌아옴
+    private func smoothWheel(_ dy: CGFloat) {
+        let next = scrollOffset + dy
+        if wheelOverscroll == 0 && next == clampedScroll(next) {
+            scrollOffset = next
+            return
+        }
+        let edge = wheelOverscroll == 0 ? clampedScroll(next) : clampedScroll(scrollOffset)
+        let over = wheelOverscroll == 0 ? next - edge : wheelOverscroll + dy
+        wheelReleaseWork?.cancel()
+        if over == 0 || clampedScroll(edge + over) != edge {
+            // 반대로 굴려 범위 안으로 돌아옴
+            wheelOverscroll = 0
+            scrollOffset = clampedScroll(edge + over)
+            return
+        }
+        wheelOverscroll = over
+        scrollOffset = elasticOffset(edge: edge, overscroll: over)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.wheelOverscroll = 0
+            self.bouncedAt = Date()
+            self.animateShift(ShiftSpring(response: 0.4, damping: 0.8)) {
+                self.scrollOffset = self.clampedScroll(self.scrollOffset)
+            }
+        }
+        wheelReleaseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09, execute: work)
+    }
+
     /// index 칸이 보이도록 필요한 만큼만 스크롤
     private func scrollToShow(index: Int) {
         let m = metrics
@@ -889,7 +955,12 @@ final class LauncherStore: ObservableObject {
             // 놓은 뒤에도 관성만큼 조금 더 미끄러짐
             let start = swipeStartOffset ?? scrollOffset
             swipeStartOffset = nil
-            scrollTo(start + translation.height + (predicted.height - translation.height) * 0.6)
+            let target = start + translation.height + (predicted.height - translation.height) * 0.6
+            if target != clampedScroll(target) {
+                bounceAtEdge()
+            } else {
+                scrollTo(target)
+            }
             return
         }
         let translation = translation.width, predicted = predicted.width
@@ -1048,7 +1119,12 @@ final class LauncherStore: ObservableObject {
             // 마우스 휠: 한 번에 한 페이지
             guard abs(delta) > 0.5, Date().timeIntervalSince(lastWheelFlip) > 0.35 else { return }
             lastWheelFlip = Date()
-            goToPage(currentPage + (delta < 0 ? 1 : -1))
+            let next = currentPage + (delta < 0 ? 1 : -1)
+            if next < 0 || next > pageCount - 1 {
+                bounceAtEdge(velocity: delta < 0 ? -900 : 900)
+            } else {
+                goToPage(next)
+            }
         }
     }
 
@@ -1057,29 +1133,52 @@ final class LauncherStore: ObservableObject {
         guard draggingID == nil else { return }
         let dy = event.scrollingDeltaY
         if event.hasPreciseScrollingDeltas && event.phase == [] && event.momentumPhase == [] {
-            // 제스처 단계가 없는 정밀 스크롤 (Logi Options+ 등의 부드러운 휠 스크롤): 값만큼 바로 이동
-            scrollOffset = clampedScroll(scrollOffset + dy)
+            // 제스처 단계가 없는 정밀 스크롤 (Logi Options+ 등의 부드러운 휠 스크롤): 값만큼 바로 이동,
+            // 끝에서 더 굴리면 늘어났다가 되돌아옴
+            smoothWheel(dy)
         } else if event.hasPreciseScrollingDeltas {
             if event.momentumPhase != [] {
-                // 관성: 끝에 닿으면 멈춤
+                // 이번 제스처에서 이미 튕겼으면 남은 관성은 버림
+                if gestureBounced { return }
                 if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
                     scrollTo(scrollOffset)
+                    return
+                }
+                let next = scrollOffset + dy
+                if next != clampedScroll(next) {
+                    // 관성으로 끝에 닿음: 지금 속도를 이어받아 살짝 넘어갔다가 돌아옴
+                    scrollOffset = clampedScroll(next)
+                    gestureBounced = true
+                    bounceAtEdge()
                 } else {
-                    scrollOffset = clampedScroll(scrollOffset + dy)
+                    scrollOffset = next
                 }
                 return
             }
+            if event.phase.contains(.began) { gestureBounced = false }
             if event.phase.contains(.began) || event.phase.contains(.changed) {
                 let raw = clampedScroll(scrollOffset) + (scrollOffset - clampedScroll(scrollOffset)) / 0.3
                 scrollOffset = rubberBanded(raw + dy)
             }
             if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-                // 범위 밖으로 늘어났으면 되돌아감 (관성이 이어지면 위에서 처리)
-                if scrollOffset != clampedScroll(scrollOffset) { scrollTo(scrollOffset) }
+                // 범위 밖으로 늘어났으면 되돌아감. 이어지는 관성은 버려서 되돌아가는 움직임이 끊기지 않게 함
+                if scrollOffset != clampedScroll(scrollOffset) {
+                    gestureBounced = true
+                    bouncedAt = Date()
+                    scrollTo(scrollOffset)
+                }
             }
         } else {
             guard abs(dy) > 0.01 else { return }
-            scrollTo(scrollOffset + dy * metrics.cellH * 0.5)
+            let next = scrollOffset + dy * metrics.cellH * 0.5
+            if next != clampedScroll(next) {
+                // 마우스 휠로 끝을 넘김: 이미 끝이면 그 방향으로 살짝 튕기고, 아니면 끝까지 가며 살짝 넘어갔다 돌아옴
+                guard !bouncing else { return }
+                let atEdge = abs(scrollOffset - clampedScroll(next)) < 1
+                bounceAtEdge(velocity: atEdge ? (dy > 0 ? 1000 : -1000) : nil)
+            } else {
+                scrollTo(next)
+            }
         }
     }
 

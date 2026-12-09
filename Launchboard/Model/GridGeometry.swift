@@ -105,11 +105,14 @@ struct GridMetrics: Equatable {
         return CGRect(x: 0, y: top, width: size.width, height: bottom - top)
     }
 
+    /// 세로 스크롤에서 잘림 영역 위아래 가장자리를 흐리게 하는 높이
+    var scrollFade: CGFloat { min(24, scrollClip.height * 0.1) }
+
     /// 세로 스크롤에서 줄 수가 count개일 때 내릴 수 있는 최대 양 (0 이상)
     func maxScroll(count: Int) -> CGFloat {
         let rowsTotal = (count + cols - 1) / cols
-        // 마지막 줄이 잘림 영역 아래 끝에 닿을 때까지
-        return max(0, gridRect.minY + CGFloat(rowsTotal) * cellH - scrollClip.maxY)
+        // 마지막 줄이 아래 흐림 막 위에서 끝날 때까지 (끝까지 내렸을 때 이름이 흐려지지 않게)
+        return max(0, gridRect.minY + CGFloat(rowsTotal) * cellH - (scrollClip.maxY - scrollFade))
     }
 
     func center(index: Int, currentPage: Int, offset: CGFloat) -> CGPoint {
