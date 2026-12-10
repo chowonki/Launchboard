@@ -308,17 +308,35 @@ struct PageDots: View {
     }
     var body: some View {
         let count = store.displayPageCount
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(0..<count, id: \.self) { i in
                 Circle()
-                    .fill(Color.white.opacity(i == store.currentPage ? 0.95 : 0.35))
+                    .fill(Color.white.opacity(i == store.currentPage ? 0.95 : (hovered == i ? 0.6 : 0.35)))
                     .frame(width: 8, height: 8)
-                    .padding(5)
-                    .contentShape(Rectangle())
-                    .onTapGesture { store.goToPage(i) }
+                    .frame(width: Self.slot, height: 28)
             }
         }
+        // 점 사이 틈까지 줄 전체가 눌림. 누른 채 옆으로 끌면 지나는 점의 페이지로 바로 넘어감
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let i = index(at: value.location.x, count: count)
+                    if i != store.currentPage { store.goToPage(i) }
+                }
+        )
+        .onContinuousHover { phase in
+            if case .active(let p) = phase { hovered = index(at: p.x, count: count) } else { hovered = nil }
+        }
         .opacity(count > 1 ? 1 : 0)
+        .allowsHitTesting(count > 1)
+    }
+
+    @State private var hovered: Int?
+    private static let slot: CGFloat = 20
+
+    private func index(at x: CGFloat, count: Int) -> Int {
+        min(max(0, Int(x / Self.slot)), count - 1)
     }
 }
 
