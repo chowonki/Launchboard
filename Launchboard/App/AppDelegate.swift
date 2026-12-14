@@ -150,8 +150,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 실행이 보안 경고창(Gatekeeper 등)에 막히면 우리 앱이 활성 상태로 남는데,
     /// 경고창을 닫을 때 다시 활성화되더라도 화면을 자동으로 열지 않기 위해 사용
     private var awaitingLaunchedApp = false
+    /// 정리 창이 뜰 때까지 열기 재시도를 막고, 도우미가 실제로 활성화됐는지 구분함
+    private var smartDelete: NSRunningApplication?
+    private var smartDeleteActivated = false
 
     private var isOpen: Bool { window.isVisible && store.shown && !hiding }
+    private var canRetryActivation: Bool { isOpen && smartDelete == nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
@@ -180,6 +184,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.hide(deactivate: false)
         }
         store.onDismiss = { [weak self] in self?.hide() }
+        store.onAppTrashed = { [weak self] in
+            guard let self, self.isOpen, NSApp.isActive,
+                  let helper = NSRunningApplication.runningApplications(
+                      withBundleIdentifier: "net.freemacsoft.AppCleaner-SmartDelete"
+                  ).first(where: { !$0.isTerminated }) else { return }
+            // 정리 창은 AppCleaner의 상주 도우미가 띄움. 창이 실제로 활성화될 때만
+            // applicationDidResignActive에서 AppsPad를 닫아, 정리할 게 없으면 편집을 유지함.
+            self.smartDelete = helper
+            NSApp.yieldActivation(to: helper)
+        }
 
         installMonitors()
         AppSettings.shared.applyHotKey()
@@ -189,13 +203,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let bundleID = app?.bundleIdentifier
-            // 보안 경고창을 띄우는 시스템 에이전트처럼 Dock에 안 나오는 앱은 제외하고,
-            // 일반 앱이 앞으로 나왔을 때만 '실행 대기'를 끝냄
-            let isOther = app?.processIdentifier != NSRunningApplication.current.processIdentifier
-                && app?.activationPolicy == .regular
             MainActor.assumeIsolated {
-                // 다른 앱이 앞으로 나왔으면 실행 대기 상태는 끝
-                if isOther { AppDelegate.shared?.awaitingLaunchedApp = false }
+                if let delegate = AppDelegate.shared, let app, app != .current {
+                    // 보안 경고창 등은 제외하고, 일반 앱이 앞으로 나왔을 때만 실행 대기를 끝냄
+                    if app.activationPolicy == .regular { delegate.awaitingLaunchedApp = false }
+                    delegate.smartDeleteActivated = app == delegate.smartDelete
+                }
                 AppSettings.shared.updateHotKeyRegistration(frontmostBundleID: bundleID)
             }
         }
@@ -361,6 +374,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func show() {
         hiding = false
         awaitingLaunchedApp = false
+        smartDelete = nil
+        smartDeleteActivated = false
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         if let screen {
@@ -432,7 +447,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 첫 실행 직후 등 활성화 요청이 무시된 경우를 대비해 잠시 뒤 다시 확인
         for delay in [0.15, 0.4, 0.8] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.isOpen, !NSApp.isActive || !self.window.isKeyWindow else { return }
+                guard let self, self.canRetryActivation, NSApp.modalWindow == nil,
+                      !NSApp.isActive || !self.window.isKeyWindow else { return }
                 self.bringToFront()
                 NSApp.presentationOptions = AppSettings.shared.presentationOptions
             }
@@ -568,6 +584,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.window.orderOut(nil)
             NSApp.presentationOptions = []
             self.hiding = false
+            // 전체 화면을 닫다가 AppsPad가 다시 활성화되면 정리 창에 한 번만 초점을 돌려줌.
+            // 사용자가 이미 다른 앱으로 넘어갔거나 설정을 연 경우에는 개입하지 않음.
+            if let helper = self.smartDelete, self.smartDeleteActivated, NSApp.isActive, !deactivate,
+               !helper.isTerminated, self.settingsWindow?.isVisible != true {
+                helper.activate(options: [.activateAllWindows])
+            }
+            self.smartDelete = nil
             if deactivate && NSApp.isActive {
                 // 이전 앱으로 포커스를 돌려줌 (NSApp.hide는 Dock 클릭 시 다시 열리는 원인이 됨)
                 if let prev = self.previousApp, !prev.isTerminated {
@@ -629,8 +652,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidResignActive(_ notification: Notification) {
         // 열자마자 다른 앱(Finder·Dock)이 순간적으로 앞으로 오는 경우엔 닫지 않고 다시 앞으로 가져옴
-        if justShown && window.isVisible && !hiding {
-            DispatchQueue.main.async { [weak self] in self?.show() }
+        if justShown && canRetryActivation {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.canRetryActivation else { return }
+                self.show()
+            }
             return
         }
         NSApp.presentationOptions = []

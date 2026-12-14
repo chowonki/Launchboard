@@ -180,6 +180,7 @@ final class LauncherStore: ObservableObject {
 
     var onLaunch: (() -> Void)?
     var onDismiss: (() -> Void)?
+    var onAppTrashed: (() -> Void)?
 
     private var pageBeforeSearch = 0
     private var scrollBeforeSearch: CGFloat = 0
@@ -1038,6 +1039,7 @@ final class LauncherStore: ObservableObject {
                 }
             }
             if self.moveToTrash(url) {
+                self.onAppTrashed?()
                 self.removeFromLayout(path)
             } else {
                 self.showDeleteError(app.name, reason: "권한이 없거나 시스템이 보호하는 앱일 수 있어요.")
